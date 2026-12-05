@@ -22,7 +22,13 @@ from ewp_waveform.application.portable_experiments_dependencies import (
     prepared_ffmpeg_root,
     require_process_safe,
 )
-from ewp_waveform.application.portable_experiments_process import run_command
+from ewp_waveform.application.portable_experiments_process import (
+    MonitorFailureError,
+    ProcessOwnershipError,
+    ResourceAdmissionError,
+    StorageObservationError,
+    run_command,
+)
 from ewp_waveform.application.portable_experiments_state import (
     check_budget,
     environment_details,
@@ -157,7 +163,13 @@ def select_tools(
 
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
-    result.add_argument("--audio", type=Path, required=True, help="one file; rendered in full")
+    result.add_argument(
+        "--audio",
+        type=Path,
+        action="append",
+        required=True,
+        help="repeat for each full-file render",
+    )
     result.add_argument("--python", type=Path, help="existing locked Python 3.12 (never installed)")
     result.add_argument("--ffmpeg", type=Path)
     result.add_argument("--ffprobe", type=Path)
@@ -167,46 +179,22 @@ def parser() -> argparse.ArgumentParser:
         "--output-root", type=Path, help="must be NEW; default ~/Videos/ewp-waveform/ID"
     )
     result.add_argument("--evidence-root", type=Path, help="must be NEW; default OUTPUT_ROOT/logs")
-    result.add_argument("--max-growth-gib", type=float, default=8.0)
+    result.add_argument("--max-growth-gib", type=float, default=8.0, help="per input")
     result.add_argument("--reserve-gib", type=float, default=10.0)
     result.add_argument("--timeout-seconds", type=float, default=86400.0)
     return result
 
 
-def main(argv: list[str] | None = None) -> int:
-    args_list = list(sys.argv[1:] if argv is None else argv)
-    if args_list == ["--_environment"]:
-        print(json.dumps(environment_details(ROOT)))
-        return 0
-    if len(args_list) == 2 and args_list[0] == "--_verify":
-        print(json.dumps(publication_summary(Path(args_list[1]))))
-        return 0
-    args = parser().parse_args(args_list)
+def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: Path) -> None:
+    """Run and verify one ordinary job inside its own output, scratch and log roots."""
     failure_root: Path | None = None
     try:
-        for name in ("max_growth_gib", "reserve_gib", "timeout_seconds"):
-            value = getattr(args, name)
-            if not math.isfinite(value) or value <= 0:
-                raise ValueError(f"--{name.replace('_', '-')} must be finite and positive")
-        audio = args.audio.expanduser().resolve(strict=True)
+        audio = source.expanduser().resolve(strict=True)
         if not audio.is_file():
             raise ValueError("--audio must be one file, not a directory")
-        if bool(args.ffmpeg) != bool(args.ffprobe):
-            raise ValueError("supply both --ffmpeg and --ffprobe, or neither")
-        identifier = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:12]
-        media = args.output_root or Path.home() / "Videos/ewp-waveform" / identifier
-        media = media.expanduser().resolve()
-        requested_evidence = (args.evidence_root or media / "logs").expanduser().resolve()
-        if media.exists() or requested_evidence.exists():
-            raise FileExistsError(
-                "output/evidence root already exists; use NEW paths; never overwrite"
-            )
-        if media.is_relative_to(requested_evidence):
-            raise ValueError("output root must not be inside evidence root")
-        outside_git([media, requested_evidence], audio)
+        outside_git([media, evidence], audio)
         media.mkdir(parents=True, exist_ok=False)
-        requested_evidence.mkdir(parents=True, exist_ok=False)
-        evidence = requested_evidence
+        evidence.mkdir(parents=True, exist_ok=False)
         failure_root = evidence
         for folder in (media / "tmp", media / "work"):
             folder.mkdir()
@@ -243,6 +231,7 @@ def main(argv: list[str] | None = None) -> int:
                     )
                     or "no command diagnostics"
                 )
+                details = details.replace("\r\n", "\n")
                 raise ValueError(
                     f"command failed (returncode={record['returncode']}); see {folder}\n{details}"
                 )
@@ -327,9 +316,86 @@ def main(argv: list[str] | None = None) -> int:
         save(evidence / "final-storage.json", monitor())
         monitor()  # Include final evidence serialization in admission.
         print(f"SUCCEEDED: {summary['output']['path']}\nResult: {summary['result_json']}")
-        return 0
     except (OSError, ValueError, RuntimeError) as exc:
         if failure_root is not None:
-            save(failure_root / "failure.json", {"status": "FAILED", "error": str(exc)})
+            try:
+                save(failure_root / "failure.json", {"status": "FAILED", "error": str(exc)})
+            except OSError as log_error:
+                print(
+                    f"Could not write failure log in {failure_root}: {log_error}", file=sys.stderr
+                )
+        raise
+
+
+def main(argv: list[str] | None = None) -> int:
+    args_list = list(sys.argv[1:] if argv is None else argv)
+    if args_list == ["--_environment"]:
+        print(json.dumps(environment_details(ROOT)))
+        return 0
+    if len(args_list) == 2 and args_list[0] == "--_verify":
+        print(json.dumps(publication_summary(Path(args_list[1]))))
+        return 0
+    args = parser().parse_args(args_list)
+    count = len(args.audio)
+    try:
+        for name in ("max_growth_gib", "reserve_gib", "timeout_seconds"):
+            value = getattr(args, name)
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError(f"--{name.replace('_', '-')} must be finite and positive")
+        if bool(args.ffmpeg) != bool(args.ffprobe):
+            raise ValueError("supply both --ffmpeg and --ffprobe, or neither")
+        identifier = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:12]
+        output_root = args.output_root or Path.home() / "Videos/ewp-waveform" / identifier
+        output_root = output_root.expanduser().resolve()
+        evidence_root = (args.evidence_root or output_root / "logs").expanduser().resolve()
+        if output_root.exists() or evidence_root.exists():
+            raise FileExistsError(
+                "output/evidence root already exists; use NEW paths; never overwrite"
+            )
+        if output_root.is_relative_to(evidence_root):
+            raise ValueError("output root must not be inside evidence root")
+        tracks = output_root / "tracks"
+        if count > 1:
+            if evidence_root.is_relative_to(tracks):
+                raise ValueError("evidence root must be outside the batch tracks directory")
+            outside_git([output_root, evidence_root])
+            output_root.mkdir(parents=True, exist_ok=False)
+            evidence_root.mkdir(parents=True, exist_ok=False)
+    except (OSError, ValueError, RuntimeError) as exc:
         print(f"REFUSED/FAILED: {exc}", file=sys.stderr)
         return 2
+
+    succeeded = 0
+    failed = 0
+    for index, source in enumerate(args.audio, 1):
+        media, evidence = output_root, evidence_root
+        if count > 1:
+            slot = f"{index:02d}"
+            media, evidence = tracks / slot, evidence_root / slot
+            print(f"Input {index}/{count}: {source}", flush=True)
+        try:
+            _render_one(args, source, media, evidence)
+        except (OSError, ValueError, RuntimeError) as exc:
+            failed += 1
+            context = f"{source}: " if count > 1 else ""
+            print(f"REFUSED/FAILED: {context}{exc}", file=sys.stderr)
+            if isinstance(
+                exc,
+                (
+                    ProcessOwnershipError,
+                    ResourceAdmissionError,
+                    StorageObservationError,
+                    MonitorFailureError,
+                ),
+            ):
+                break
+        else:
+            succeeded += 1
+    if count > 1:
+        print(
+            f"Batch: {succeeded} succeeded, {failed} failed, "
+            f"{count - succeeded - failed} not attempted"
+        )
+    if succeeded == count:
+        return 0
+    return 6 if succeeded else 2

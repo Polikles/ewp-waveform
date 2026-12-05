@@ -92,7 +92,10 @@ Resolve Studio import and display. Its **89s job duration** is not a matched
 bootstrap-to-exit OS benchmark. Its producing Git commit and whole-MOV hash remain
 unknown; **the WSL CPU hash above does not identify the Windows asset**.
 
-## Next work — independent of editing
+## Next work at closeout — independent of editing
+
+The later [operator runbook](../../Instructions/runbook.md#recommended-saved-refined-ribbon-production-path)
+documents sequential rendering of explicitly selected files in one invocation.
 
 - **Complete and usable:** one-file saved refined-ribbon CPU command, one transparent
   MOV per input; continue editing with the accepted asset. No closing rerender or

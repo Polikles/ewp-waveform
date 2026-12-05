@@ -7,9 +7,10 @@ No dates are assigned until evidence supports them.
 - Complete/usable: saved stationary refined-ribbon mapping7 / filled-ribbon-v2,
   one-file CPU command and transparent MOV for Resolve Studio. The operator accepted
   native Windows import/display; keep editing with that asset without a closing rerender.
-- Deferred: convenient one-command multi-file procedure and batch-throughput tests;
-  each separate mono input still produces its own asset. CUDA context/setup
-  amortization is an opportunity, not a demonstrated multi-file gain.
+- Available: the [production launcher](../Instructions/runbook.md#recommended-saved-refined-ribbon-production-path)
+  accepts multiple explicitly selected files in one command, with sequential
+  execution and one independent asset per input. Batch-throughput tests and CUDA
+  context/setup amortization remain future work.
 - Separate future work: other styles/settings/backends, including CUDA; no global
   defaults or experimental safeguards are changed by this scoped CPU choice.
 - Remaining experimental gate: full native Resolve assessment of the retained

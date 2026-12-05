@@ -32,10 +32,34 @@ py -3 scripts/render_refined_ribbon.py --audio "D:\test-waveform\s0e00\s0e00-Dam
 Use a clean main checkout for the update; preserve local work if Git refuses.
 The helper reuses verified runtime/tools without installing, creates fresh output
 directories, and prints native MOV and result paths. The transparent ProRes4444
-MOV is the Resolve asset; JSON/logs are provenance. Repeat the helper separately
-with another mono recording's actual `--audio` path for another independent asset.
-Do not infer the second speaker's filename or require a new render of the accepted
-asset. The one-command multi-file procedure remains later work.
+MOV is the Resolve asset. The result JSON and logs record provenance.
+
+For two selected mono recordings, repeat `--audio` in one command. Replace both
+example paths with the actual recordings:
+
+```powershell
+py -3 scripts/render_refined_ribbon.py --audio "D:\recordings\first speaker.wav" --audio "D:\recordings\second speaker.wav"
+```
+
+The helper renders each selected file in argument order through the same full-file
+CPU/ProRes `ribbon-lut` path. Each success publishes its own MOV and result JSON
+under `tracks/01/output/`, `tracks/02/output/`, and so on, inside the fresh output
+root. The matching logs go under `logs/01/`, `logs/02/`, or under the supplied
+`--evidence-root`, which must be outside `tracks/`. The console identifies the
+input and prints the output paths for each success. A single `--audio` retains
+the existing `output/` and `logs/` layout.
+
+The launcher returns `0` when every input succeeds, `6` for partial success, and
+`2` for a refused request or a run with no successful inputs. An input failure
+leaves successful files in place and the launcher tries the next input. It stops
+dispatching if process shutdown cannot be verified or resource monitoring refuses
+further execution. For a retry, pass the failed input again with a fresh root.
+The growth limit and render timeout apply per input. The free-space reserve is
+checked throughout the run, including space used by completed files.
+
+For a short rendered clip, use the separate `waveform preview` command. The full
+transparent MOV is intended for editing in Resolve. An optional MP4 viewing copy
+is opaque and uses the [separate viewing-copy recipe](../docs/08-output-formats.md#full-master-mov-to-mp4-viewing-copies-external-ffmpeg-workflow).
 
 The operator's full Windows asset imported/displayed correctly in Resolve Studio.
 The completed matched comparison supports this bounded practical CPU selection,

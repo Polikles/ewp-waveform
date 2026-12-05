@@ -5,7 +5,7 @@ opt-in: production renderer defaults, output identities and accepted looks do no
 change. GUI work and additional render styles remain future roadmap items; the
 operator already has GUI graphic references.
 
-## Current one-file commands
+## Current production and experiment commands
 
 The supplied November15 Windows production MOV **imported and displayed correctly
 in Resolve Studio**, per the direct user. The separate WSL RTX3090 combined-CUDA
@@ -33,7 +33,9 @@ py -3 scripts/render_refined_ribbon.py --audio "D:\test-waveform\s0e00\s0e00-Dam
 ```
 
 The ordinary production helper uses a fresh timestamp/random output directory and
-the committed exact visual/serial-LUT settings described below. It is not an
+the committed exact visual/serial-LUT settings described below. For two explicitly
+selected recordings, use the [repeated `--audio` recipe](Instructions/runbook.md#recommended-saved-refined-ribbon-production-path).
+The helper operates independently of the
 experiment campaign and does not acquire dependencies/tools. The experimental
 runner remains the single entry for all qualification/comparison/preparation work.
 No environment activation, exports, manifest editing or private startup documents.
@@ -123,9 +125,9 @@ Packaging outcome is separate from render outcome. If CUDA shows a worthwhile
 complete-cost advantage, assess its retained native output in Resolve before
 promotion. Otherwise retain CUDA experimental and finish this single-file style
 pass around the already accepted Windows CPU workflow. Do not re-request review
-of unchanged accepted CPU assets. GUI, more styles/backends and a convenient
-one-command multi-file procedure remain deferred; separate mono recordings need
-separate waveform assets, not speaker mixing or diarization.
+of unchanged accepted CPU assets. The ordinary launcher handles separate mono
+recordings as independent waveform assets. GUI and more styles/backends remain
+future work.
 
 ## Current CPU/CUDA service comparison scope — 2026-11-15
 
@@ -181,10 +183,9 @@ subtracted from service wall. Cross-algorithm byte identity is never required.
 A full control/candidate comparison now has the separate explicitly admitted
 [full-source confirmation mode](#explicit-full-source-confirmation--2026-11-15).
 The6GiB short limit remains insufficient and is never silently reused for it.
-Native experimental Resolve acceptance remains independent. A later convenient
-one-command procedure for several selected mono recordings is backlog only:
-separate mono tracks produce separate assets, not speaker separation, composition,
-a scheduler or GPU-throughput matrix. GUI and other styles remain outside this task.
+Native experimental Resolve acceptance remains independent. The ordinary
+production launcher provides sequential multi-file rendering. GPU-throughput
+tests, GUI and other styles remain separate work.
 
 ## Historical optimization campaigns and reading the results
 
@@ -810,14 +811,11 @@ reuse-only helper in native Windows PowerShell, with no environment activation:
 py -3 scripts/render_refined_ribbon.py --audio "D:\test-waveform\s0e00\s0e00-Damian.wav"
 ```
 
-For another mono recording, invoke the same command separately and replace only
-the quoted `--audio` value with that recording's actual existing path. Each input
-produces its own transparent MOV asset; do not mix the two speakers' recordings.
-The second speaker's filename is not prescribed. A convenient one-command
-multi-file procedure and batch/context-amortization tests remain deferred, not
-implemented or measured here. Import the printed MOV into Resolve Studio; result
-JSON/logs are provenance, not the editing asset. Continue using the already accepted
-CPU asset without regenerating or reassessing it just to close this pass.
+Repeat `--audio` for each selected recording, using its actual existing path.
+The helper runs the jobs sequentially and publishes one transparent MOV and result
+JSON per successful input. Import the printed MOV paths into Resolve Studio.
+The result JSON and logs record provenance. See the [operator runbook](Instructions/runbook.md#recommended-saved-refined-ribbon-production-path)
+for the two-file example, numbered folders and partial success behavior.
 
 Native Windows keeps the supplied drive/UNC path in the ordinary CLI and input
 discovery; it does not translate it to `/mnt/d/...` or add a blanket path prefix.
@@ -828,11 +826,9 @@ existing file for the helper's `--audio` argument. This is the primary render in
 not a reference-normalization input; the selected config/preset/performance files
 contain no machine-specific audio path and need no path repair.
 
-This runs exactly one ordinary `python -m ewp_waveform render` through the shared
-application service, with normal validation and publication. It renders the entire
-supplied file, not a preview, matrix, benchmark, CUDA adapter or experimental
-`run_experiments.py --full`. It never invokes pip/uv, downloads dependencies/tools,
-repairs an environment, activates a shell or changes global PATH. The bootstrap
+For each supplied path the helper runs one ordinary `python -m ewp_waveform render`
+through the shared application service with full-file validation and publication.
+It reuses prepared tools and modifies PATH only in the child process. The bootstrap
 selects the project's existing locked Python3.12 `.venv`, otherwise independently
 reverifies retained runtime preparations in the same default store used above.
 On Windows it prefers the previously prepared hash-verified pinned FFmpeg pair;
@@ -864,15 +860,16 @@ video. The new saved-preset name has its own render identity/output filename;
 this command does not overwrite or relabel any historical accepted master.
 The supplied source identity remains SHA256
 `e7088a3dfdfc12323acbc2d4f9d4c0af304b95eaabfe80e45becbcf7bb16348b`,
-395.6785seconds/23,741frames at60fps. The helper accepts one file, records its actual
-hash, and verifies its bytes/mtime unchanged; it does not assume every supplied
-file is that original.
+395.6785seconds/23,741frames at60fps. The helper records the actual hash of each
+input and verifies its bytes and modification time after rendering.
 
 By default a timestamp+random ID creates a fresh
-`~/Videos/ewp-waveform/ID/` with `output/`, private `work/`/`tmp/`, resolved
-`performance.toml`, and `logs/`. The helper prints the root before encoding and
-prints the MOV and result JSON paths after reading the publication back. Logs
-retain exact CLI argv, selected runtime/tool/config identities, ordinary CLI
+`~/Videos/ewp-waveform/ID/`. A single input uses `output/`, private `work/`/`tmp/`,
+resolved `performance.toml` and `logs/` directly under that root. Multiple inputs
+use `tracks/NN/` for media/work and `logs/NN/` for evidence. The helper prints
+the root before encoding and the MOV and result JSON paths after reading the
+publication back. Logs retain exact CLI argv, selected runtime/tool/config
+identities and ordinary CLI
 stdout/stderr, qualification in the production result, source immutability and
 resource checks. `--output-root PATH` must name a **new** directory; an existing
 root is refused without modifications, never resumed/forced/overwritten.
@@ -881,11 +878,13 @@ Generated data must be outside the product checkout (ignored external ops storag
 is permitted). Failed attempts remain intact; choose another fresh root.
 Command failures report the child return code and available error, stderr and
 stdout (including input-discovery diagnostics), plus the retained log directory;
-the helper itself returns2 on refusal/failure, not the child's exit code. Successful
-root/MOV/result paths are printed in the host's native path syntax.
+the helper returns `0` on complete success, `6` on partial success and `2` on
+refusal or when no input succeeds. Successful root/MOV/result paths are printed
+in the host's native path syntax.
 
-Defaults allow8GiB new output/work/log growth, require10GiB free reserve and permit
-up to24hours (`--max-growth-gib`, `--reserve-gib`, `--timeout-seconds`). Sampled
+Defaults allow 8 GiB new output/work/log growth and permit up to 24 hours per input
+(`--max-growth-gib`, `--timeout-seconds`), with 10 GiB free reserve during each job
+(`--reserve-gib`). Sampled
 process-tree supervision includes preparation verification, encoding, publication
 and final evidence writes. These limits are not kernel disk quotas or a full-file
 size/runtime promise; inspect actual target capacity before starting. There is
@@ -915,9 +914,9 @@ containers differ while decoded RGBA/alpha/composites agree. These are supplied
 Windows observations, not VM.1 target execution or a full-episode speedup. They
 supersede the earlier narrower Windows recommendation without rewriting it.
 
-A later one-command operator procedure for multiple selected input files is backlog
-only; this helper remains single-file. Two existing speakers' mono recordings
-produce two independent assets; no diarization, scheduler or throughput policy.
+The [ordinary launcher](Instructions/runbook.md#recommended-saved-refined-ribbon-production-path)
+handles two selected mono recordings in one invocation. Multi-file throughput and
+CUDA context amortization remain separate experiments.
 
 The **separate historical** WSL combined-CUDA control recipe (closed, not NEXT) is:
 

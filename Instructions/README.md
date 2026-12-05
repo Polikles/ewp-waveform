@@ -17,6 +17,19 @@ work.
 
 Developer quality gates remain in [`../DEVELOPMENT.md`](../DEVELOPMENT.md).
 
+## Local workspace and project VM
+
+| Where | Work |
+| --- | --- |
+| Local workspace | Product code, documentation and brandbook reconciliation, local automated tests, and native Windows or Resolve checks when required. |
+| Hermes in the project VM | Independent review of an exact revision, Linux and VM-specific verification, and authorized experiments or evidence collection that require VM resources or retained artifacts. |
+
+Write each Hermes prompt in English. Include the revision, the permitted scope,
+acceptance checks and the evidence to return. Review reports should identify the
+tested host and revision. Current engineering documentation is maintained in
+English. Future project documentation, the security and privacy report, and user
+instructions should be maintained as paired English and Polish editions.
+
 The opt-in [WSL CPU/GPU suite](../docs/25-wsl-experiment-suite.md) is obtained
 from a pinned normal checkout. GPU adapters are executable experiment tooling,
 not production defaults or a claim of target runtime/Studio qualification.

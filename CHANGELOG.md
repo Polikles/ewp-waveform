@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Accept repeated `--audio` options in the saved refined-ribbon production
+  launcher. Process selected files sequentially through ordinary CPU/ProRes 4444
+  `ribbon-lut`, with independent MOVs, results and logs. Preserve completed
+  outputs after an input failure and report partial success with exit code 6.
+
 - Close the saved single-file refined-ribbon pass around the existing CPU command:
   document completed full CPU/CUDA report `cf7c9a5277e5`, its n1/side AB limits,
   exact output identities and separate native Windows Resolve import/display

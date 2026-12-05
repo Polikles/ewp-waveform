@@ -51,8 +51,9 @@ py -3 scripts/render_refined_ribbon.py --audio "D:\test-waveform\s0e00\s0e00-Dam
 
 No environment activation or new setup is needed when preparation is already
 valid. Each invocation uses a fresh output directory and prints native MOV/result
-paths; import the transparent ProRes4444 MOV into Resolve Studio. To render another
-mono recording, run the same command with its actual path: one input, one asset.
+paths. Import the transparent ProRes4444 MOV into Resolve Studio. Repeat `--audio`
+to render two selected recordings sequentially, with one MOV and result JSON per
+input. See the [two-file command and exit codes](Instructions/runbook.md#recommended-saved-refined-ribbon-production-path).
 The accepted asset can remain in the edit; no render is required just to close
 this optimization pass. See the [production usage details](EXPERIMENTS.md#ordinary-full-file-windows-cpu-render-no-experiment-campaign)
 and [completed comparison / bounded CPU selection](docs/notes/refined-ribbon-cpu-selection-20261115.md).

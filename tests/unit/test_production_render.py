@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import json
 import sys
 import tomllib
@@ -10,6 +11,7 @@ from typing import Any
 import pytest
 
 from ewp_waveform.application import production_render as production
+from ewp_waveform.application.portable_experiments_process import ProcessOwnershipError
 from ewp_waveform.application.portable_experiments_state import identity
 from ewp_waveform.config.load import load_application_config, load_performance, load_preset
 
@@ -165,6 +167,37 @@ def test_windows_retained_tools_use_existing_lock_store(
 def test_unpaired_tools_refuse_before_launch(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="both --ffmpeg and --ffprobe"):
         production.select_tools(tmp_path / "ffmpeg", None, tmp_path, tmp_path)
+
+
+def test_batch_stops_after_unverified_process_shutdown(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    output = tmp_path / "new output"
+    attempted: list[Path] = []
+
+    def render(args: argparse.Namespace, source: Path, media: Path, evidence: Path) -> None:
+        attempted.append(source)
+        if source == Path("second.wav"):
+            raise ProcessOwnershipError("shutdown unverified")
+
+    monkeypatch.setattr(production, "_render_one", render)
+    status = production.main(
+        [
+            "--audio",
+            "first.wav",
+            "--audio",
+            "second.wav",
+            "--audio",
+            "third.wav",
+            "--output-root",
+            str(output),
+        ]
+    )
+    assert status == 6
+    assert attempted == [Path("first.wav"), Path("second.wav")]
+    output_streams = capsys.readouterr()
+    assert "1 succeeded, 1 failed, 1 not attempted" in output_streams.out
+    assert "second.wav: shutdown unverified" in output_streams.err
 
 
 @pytest.mark.parametrize(

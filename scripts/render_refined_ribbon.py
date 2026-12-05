@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run one ordinary full-file CPU serial/LUT render with prepared tools only."""
+"""Run ordinary full-file CPU serial/LUT renders with prepared tools only."""
 
 from __future__ import annotations
 

@@ -12,20 +12,29 @@ import wave
 from array import array
 from pathlib import Path
 
+import pytest
+
 from ewp_waveform.application import production_render as production
 from ewp_waveform.application.portable_experiments_state import identity, verify
 from ewp_waveform.application.results import result_payload_errors
 from tests.render_oracles import assert_prores_contract, decoded_prores_frames
 
 
-def test_ordinary_production_launcher_publishes_six_frames(tmp_path: Path) -> None:
-    source = tmp_path / "s9e17-Other mono with spaces.wav"
-    samples = array("h", (round(15000 * math.sin(i * math.tau * 440 / 48000)) for i in range(4800)))
+def write_mono(source: Path, *, frequency: int, sample_count: int = 4800) -> None:
+    samples = array(
+        "h",
+        (round(15000 * math.sin(i * math.tau * frequency / 48000)) for i in range(sample_count)),
+    )
     if sys.byteorder != "little":
         samples.byteswap()
     with wave.open(str(source), "wb") as stream:
         stream.setparams((1, 2, 48000, 0, "NONE", "not compressed"))
         stream.writeframes(samples.tobytes())
+
+
+def test_ordinary_production_launcher_publishes_six_frames(tmp_path: Path) -> None:
+    source = tmp_path / "s9e17-Other mono with spaces.wav"
+    write_mono(source, frequency=440)
     before = identity(source), source.stat().st_mtime_ns
     media = tmp_path / "media with spaces"
     evidence = Path(os.environ.get("EWP_PRODUCTION_TEST_EVIDENCE", str(tmp_path / "logs")))
@@ -156,3 +165,78 @@ def test_launcher_reports_real_cli_input_failure(tmp_path: Path) -> None:
     assert not (evidence / "publication.json").exists()
     assert not (media / "output").exists()
     assert (identity(source), source.stat().st_mtime_ns) == before
+
+
+@pytest.mark.parametrize("first_supported", [True, False])
+def test_launcher_renders_selected_inputs_independently(
+    tmp_path: Path, first_supported: bool
+) -> None:
+    first_directory = tmp_path / "first speaker"
+    second_directory = tmp_path / "second speaker"
+    first_directory.mkdir()
+    second_directory.mkdir()
+    first = first_directory / ("same name.wav" if first_supported else "unsupported.txt")
+    second = second_directory / "same name.wav"
+    if first_supported:
+        write_mono(first, frequency=330)
+    else:
+        first.write_text("unsupported fixture", encoding="utf-8")
+    write_mono(second, frequency=550, sample_count=7200)
+    write_mono(second_directory / "unselected.wav", frequency=660)
+    before = {path: (identity(path), path.stat().st_mtime_ns) for path in (first, second)}
+    media = tmp_path / "batch output"
+    ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
+    assert ffmpeg and ffprobe
+    observed = subprocess.run(
+        [
+            sys.executable,
+            "-S",
+            str(production.DRIVER),
+            "--audio",
+            str(first),
+            "--audio",
+            str(second),
+            "--python",
+            sys.executable,
+            "--ffmpeg",
+            ffmpeg,
+            "--ffprobe",
+            ffprobe,
+            "--output-root",
+            str(media),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
+        check=False,
+    )
+    assert observed.returncode == (0 if first_supported else 6), observed.stdout + observed.stderr
+    assert observed.stdout.index(str(first)) < observed.stdout.index(str(second))
+    assert before == {path: (identity(path), path.stat().st_mtime_ns) for path in (first, second)}
+    if not first_supported:
+        assert str(first) in observed.stderr and "MVP inputs are WAV and MP3" in observed.stderr
+        assert not (media / "tracks/01/output").exists()
+
+    published = 2 if first_supported else 1
+    assert len(list(media.glob("tracks/*/output/*/*.mov"))) == published
+    assert len(list(media.glob("tracks/*/output/*/*_results.json"))) == published
+    for index, (source, frames) in enumerate(((first, 6), (second, 9)), 1):
+        if index == 1 and not first_supported:
+            continue
+        child = f"{index:02d}"
+        record = json.loads((media / "logs" / child / "publication.json").read_text())
+        mov = Path(record["output"]["path"])
+        result = Path(record["result_json"])
+        assert mov.is_relative_to(media / "tracks" / child / "output")
+        assert result.is_relative_to(mov.parent)
+        assert f"SUCCEEDED: {mov}" in observed.stdout and f"Result: {result}" in observed.stdout
+        assert record["lut_qualified"] and record["encode_workers"] == 1
+        payload = json.loads(result.read_text())
+        assert result_payload_errors(payload) == []
+        assert [(Path(item["path"]), item["sha256"]) for item in payload["inputs"]] == [
+            (source, before[source][0]["sha256"])
+        ]
+        assert_prores_contract(mov, width=1400, height=280, fps=60, frame_count=frames)
+        alpha = decoded_prores_frames(mov, width=1400, height=280)[0][3::4]
+        assert min(alpha) == 0 and any(0 < value < 255 for value in alpha)
