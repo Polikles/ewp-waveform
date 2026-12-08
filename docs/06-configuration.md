@@ -220,7 +220,12 @@ path; other settings are retained. The renderer still rejects unsupported
 combinations such as Moving mouth plus `ribbon-lut`, with no silent fallback to a
 different preset or finishing path. Performance settings do not intentionally
 change appearance. Fresh-root/resource/failure policies remain shared with the
-saved production helper.
+saved production helper. Missing/invalid selected configuration is entry-local
+only when the settings helper certifies that lookup/decoding/model-validation
+failure. Hashing or other helper I/O errors (including missing hashing targets),
+permission/device failures and unclassified helper defects block the queue.
+Publication-readback failures are always global, including missing output or
+performance metadata; no traceback-prose inference is used for classification.
 
 Request evidence preserves the requested token, resolved file hash and full
 loaded effective preset, plus the selected base and private performance profile

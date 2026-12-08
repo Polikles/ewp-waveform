@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import json
+import shutil
 import sys
 import tomllib
 from pathlib import Path
@@ -141,13 +143,13 @@ def test_nonserial_profile_rejected_instead_of_silently_overridden(tmp_path: Pat
 
 
 def test_unknown_preset_has_no_default_fallback(tmp_path: Path) -> None:
-    with pytest.raises(FileNotFoundError, match="Unknown config"):
+    with pytest.raises(production.SelectionError, match="Unknown config"):
         production.job_settings("missing-style", "", tmp_path)
     assert not list(tmp_path.iterdir())
 
 
 def test_unknown_performance_has_no_default_fallback(tmp_path: Path) -> None:
-    with pytest.raises(FileNotFoundError, match="Unknown config"):
+    with pytest.raises(production.SelectionError, match="Unknown config"):
         production.job_settings("iuris-moving-mouth", "missing-profile", tmp_path)
     assert not list(tmp_path.iterdir())
 
@@ -262,3 +264,160 @@ def test_publication_predicates_require_lut_only_when_selected(
     result.write_text(json.dumps(payload), encoding="utf-8")
     with pytest.raises(ValueError, match=r"not serial|qualification did not pass"):
         production.publication_summary(tmp_path, require_lut=lut)
+
+
+@pytest.mark.parametrize("selection", ["unknown", "toml", "model", "profile"])
+def test_settings_entrypoint_certifies_only_known_selection_errors(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    selection: str,
+) -> None:
+    preset, profile = "unknown-preset", ""
+    if selection in {"toml", "model"}:
+        path = tmp_path / "invalid.toml"
+        path.write_text("[broken" if selection == "toml" else "schema_version=1", encoding="utf-8")
+        preset = str(path)
+    elif selection == "profile":
+        preset, profile = "iuris-moving-mouth", "balanced"
+    assert production.main(["--_settings", preset, profile, str(tmp_path)]) == 2
+    output = capsys.readouterr().out
+    assert production._settings_selection_failure(
+        {"returncode": 2, "error": None, "stdout": output}
+    )
+    assert json.loads(output)["error"]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        OSError(errno.EIO, "controlled read I/O"),
+        OSError(errno.ENOSPC, "controlled device full"),
+        PermissionError(errno.EACCES, "controlled config permission refusal"),
+        ValueError("unclassified helper defect"),
+    ],
+)
+def test_selection_load_does_not_certify_storage_or_unclassified_failures(error: Exception) -> None:
+    def fail() -> Any:
+        raise error
+
+    with pytest.raises(type(error)) as caught:
+        production._selection_load(fail)
+    assert caught.value is error
+    assert not isinstance(caught.value, production.SelectionError)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        FileNotFoundError("controlled hashing target disappeared"),
+        OSError(errno.EIO, "controlled hashing I/O"),
+    ],
+)
+def test_hashing_failures_never_become_local_selection_errors(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    error: Exception,
+) -> None:
+    def fail(path: Path) -> Any:
+        raise error
+
+    monkeypatch.setattr(production, "identity", fail)
+    with pytest.raises(type(error)) as caught:
+        production.main(["--_settings", "iuris-moving-mouth", "", str(tmp_path)])
+    assert caught.value is error
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        {"returncode": 1, "error": None, "stdout": ""},
+        {"returncode": 2, "error": None, "stdout": "Traceback: unknown failure"},
+        {"returncode": 2, "error": None, "stdout": "{}"},
+        {"returncode": -9, "error": None, "stdout": ""},
+        {
+            "returncode": 2,
+            "error": "timeout",
+            "stdout": json.dumps(
+                {
+                    "helper": "settings",
+                    "status": "selection_error",
+                    "error": "missing preset",
+                }
+            ),
+        },
+    ],
+)
+def test_uncertified_exit_or_supervision_failure_is_not_local(record: dict[str, Any]) -> None:
+    assert not production._settings_selection_failure(record)
+
+
+@pytest.mark.parametrize("helper", ["settings", "publication-readback"])
+@pytest.mark.parametrize("mode", ["uncertified", "certified", "malformed-success"])
+def test_helper_scope_survives_parent_command_boundary(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    helper: str,
+    mode: str,
+) -> None:
+    # Controlled supervisor records, not subprocess execution or rendered media.
+    source = tmp_path / "fixture.wav"
+    source.write_bytes(b"not media; command-classification fixture")
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    ffmpeg, ffprobe = tools / "ffmpeg", tools / "ffprobe"
+    for path in (ffmpeg, ffprobe):
+        path.write_bytes(b"not executable; selected-tool identity fixture")
+    attempted: list[Path] = []
+    settings = production.job_settings("iuris-moving-mouth", "", tmp_path)
+    rejection = json.dumps(
+        {
+            "helper": "settings",
+            "status": "selection_error",
+            "error": "controlled missing preset",
+        }
+    )
+
+    def command(argv: list[str], folder: Path, **kwargs: Any) -> dict[str, Any]:
+        attempted.append(folder)
+        folder.mkdir(parents=True)
+        output = json.dumps(settings) if folder.name == "settings" else "{}"
+        code = 0
+        if folder.name == helper:
+            code = 0 if mode == "malformed-success" else 2 if mode == "certified" else 1
+            output = (
+                "{}" if mode == "malformed-success" else rejection if mode == "certified" else ""
+            )
+        (folder / "stdout.txt").write_text(output, encoding="utf-8")
+        return {"returncode": code, "error": None, "stdout": output, "shutdown_verified": True}
+
+    monkeypatch.setattr(production, "check_budget", lambda *args: {})
+    monkeypatch.setattr(production, "select_tools", lambda *args: (ffmpeg, ffprobe))
+    monkeypatch.setattr(shutil, "which", lambda name, **kwargs: str(tools / name))
+    monkeypatch.setattr(production, "run_command", command)
+    output = tmp_path / "queue"
+    argv = [
+        "--job",
+        str(source),
+        "iuris-moving-mouth",
+        "--job",
+        str(source),
+        "iuris-moving-mouth",
+        "--python",
+        sys.executable,
+        "--output-root",
+        str(output),
+    ]
+    assert production.main(argv) == 2
+    local = helper == "settings" and mode == "certified"
+    slots = [folder.parent.name for folder in attempted if folder.name == helper]
+    assert slots == (["01", "02"] if local else ["01"])
+    expected = (
+        "0 succeeded, 2 failed, 0 not attempted"
+        if local
+        else ("0 succeeded, 1 failed, 1 not attempted")
+    )
+    assert expected in capsys.readouterr().out
+    failure = json.loads((output / "logs/01/failure.json").read_text())["error"]
+    if not local:
+        assert "helper" in failure or "publication readback failed" in failure

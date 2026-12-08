@@ -178,7 +178,12 @@ Missing pair tokens, mixed input forms and `--performance` with `--audio` are CL
 refusals. Unknown/invalid preset/profile selections and unsupported combinations
 fail the affected entry with no fallback. Existing global process ownership,
 resource/monitoring and evidence/storage failures stop further dispatch; completed
-publications remain intact. Fresh-root collision refusal, per-entry limits and
+publications remain intact. Internal settings helpers distinguish certified
+selection errors from child-side storage errors and unclassified failures. Only
+the certified selection-error response is entry-local; an unknown helper failure,
+malformed response or any publication-readback failure blocks further dispatch.
+Successful process shutdown/free-space samples do not downgrade these failures.
+Fresh-root collision refusal, per-entry limits and
 single/multi-entry layouts remain unchanged. Launcher exit codes are 0 for all
 success, 6 for partial success, 2 for refusal or no successes; the batch summary
 separately counts successes, failures and entries not attempted.

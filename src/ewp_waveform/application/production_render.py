@@ -14,9 +14,10 @@ import os
 import shutil
 import sys
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 from ewp_waveform.application.portable_experiments_dependencies import (
     prepared_environment,
@@ -46,6 +47,25 @@ PERFORMANCE = ROOT / "performance/ribbon-lut.toml"
 CONFIG = ROOT / "examples/production/refined-ribbon.toml"
 PREPARATIONS = Path.home() / ".local/state/ewp-portable-experiments"
 GIB = 1024**3
+SETTINGS_SELECTION_EXIT = 2
+T = TypeVar("T")
+
+
+class SelectionError(ValueError):
+    """Known invalid user selection, safe to continue after verified child shutdown."""
+
+
+def _selection_load(action: Callable[[], T]) -> T:  # noqa: UP047 - keep bootstrap syntax portable
+    # Only lookup/decoding/model validation of selected config is entry-local.
+    # Hashing, publication reads and arbitrary helper defects must not use this wrapper.
+    import tomllib
+
+    from pydantic import ValidationError
+
+    try:
+        return action()
+    except (FileNotFoundError, tomllib.TOMLDecodeError, UnicodeDecodeError, ValidationError) as exc:
+        raise SelectionError(str(exc)) from exc
 
 
 def child_environment(media: Path) -> dict[str, str]:
@@ -92,7 +112,7 @@ def _toml_value(value: Any) -> str:
         return "[" + ", ".join(_toml_value(item) for item in value) + "]"
     if isinstance(value, (str, bool, int, float)):
         return json.dumps(value, allow_nan=False)
-    raise ValueError(f"unsupported performance value: {value!r}")
+    raise SelectionError(f"unsupported performance value: {value!r}")
 
 
 def performance_text(media: Path, performance: Path | None = PERFORMANCE) -> str:
@@ -104,14 +124,19 @@ def performance_text(media: Path, performance: Path | None = PERFORMANCE) -> str
         )
     from ewp_waveform.config.load import load_performance
 
-    profile = load_performance(str(performance or PERFORMANCE)).model_dump(exclude_none=True)
+    loaded = (
+        _selection_load(lambda: load_performance(str(performance)))
+        if performance is not None
+        else load_performance(str(PERFORMANCE))
+    )
+    profile = loaded.model_dump(exclude_none=True)
     if performance is None:
         profile["name"] = "production-cpu-serial"
         profile["description"] = "Ordinary serial CPU execution without ribbon-only LUT finishing."
         profile["processing"]["ribbon_finish_lut"] = False
     jobs = profile["processing"].get("jobs", 1)
     if type(jobs) is not int or jobs != 1:
-        raise ValueError("production queue requires processing.jobs = 1")
+        raise SelectionError("production queue requires processing.jobs = 1")
     profile["workdirs"]["root"] = (media / "work").as_posix()
     return "\n".join(f"{json.dumps(key)} = {_toml_value(value)}" for key, value in profile.items())
 
@@ -121,10 +146,14 @@ def job_settings(preset: str, performance: str, media: Path) -> dict[str, Any]:
     from ewp_waveform.config.load import load_preset, resolve_named_toml
     from ewp_waveform.paths import builtin_performance_dir, builtin_presets_dir
 
-    preset_path = resolve_named_toml(preset, builtin_presets_dir()).resolve()
-    visual = load_preset(str(preset_path))
+    preset_path = _selection_load(
+        lambda: resolve_named_toml(preset, builtin_presets_dir())
+    ).resolve()
+    visual = _selection_load(lambda: load_preset(str(preset_path)))
     performance_path = (
-        resolve_named_toml(performance, builtin_performance_dir()).resolve()
+        _selection_load(
+            lambda: resolve_named_toml(performance, builtin_performance_dir())
+        ).resolve()
         if performance
         else None
     )
@@ -275,6 +304,23 @@ def _blocks_queue(exc: Exception) -> bool:
     )
 
 
+def _settings_selection_failure(record: dict[str, Any]) -> bool:
+    """Only a certified selection rejection permits helper-failure continuation."""
+    if record["returncode"] != SETTINGS_SELECTION_EXIT or record["error"]:
+        return False
+    try:
+        failure = json.loads(record.get("stdout", ""))
+    except (ValueError, TypeError):
+        return False
+    return (
+        isinstance(failure, dict)
+        and set(failure) == {"helper", "status", "error"}
+        and failure["helper"] == "settings"
+        and failure["status"] == "selection_error"
+        and isinstance(failure["error"], str)
+    )
+
+
 def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: Path) -> None:
     """Run and verify one ordinary job inside its own output, scratch and log roots."""
     failure_root: Path | None = None
@@ -313,7 +359,9 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
                 # behavior as monitor callbacks inside run_command.
                 raise MonitorFailureError(f"resource monitor failed: {exc}") from exc
 
-        def command(command_argv: list[str], folder: Path, timeout: float) -> dict[str, Any]:
+        def command(
+            command_argv: list[str], folder: Path, timeout: float, *, helper: str | None = None
+        ) -> dict[str, Any]:
             record = run_command(
                 command_argv,
                 folder,
@@ -334,9 +382,14 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
                     or "no command diagnostics"
                 )
                 details = details.replace("\r\n", "\n")
-                raise ValueError(
+                message = (
                     f"command failed (returncode={record['returncode']}); see {folder}\n{details}"
                 )
+                if helper == "settings" and _settings_selection_failure(record):
+                    raise SelectionError(message)
+                if helper is not None:
+                    raise StorageObservationError(f"unverified {helper} helper: {message}")
+                raise ValueError(message)
             return record
 
         def probe(python: Path, folder: Path, *, optional: bool = False) -> dict[str, Any]:
@@ -387,19 +440,36 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
         requested_preset = getattr(args, "job_preset", None)
         settings: dict[str, Any] | None = None
         if requested_preset is not None:
-            command(
-                [
-                    str(python),
-                    str(DRIVER),
-                    "--_settings",
-                    args.preset_reference,
-                    args.performance_reference or "",
-                    str(media),
-                ],
-                evidence / "settings",
-                120,
-            )
-            settings = json.loads((evidence / "settings/stdout.txt").read_text(encoding="utf-8"))
+            try:
+                command(
+                    [
+                        str(python),
+                        str(DRIVER),
+                        "--_settings",
+                        args.preset_reference,
+                        args.performance_reference or "",
+                        str(media),
+                    ],
+                    evidence / "settings",
+                    120,
+                    helper="settings",
+                )
+                settings = json.loads(
+                    (evidence / "settings/stdout.txt").read_text(encoding="utf-8")
+                )
+                if not isinstance(settings, dict) or not (
+                    isinstance(settings["preset"]["path"], str)
+                    and isinstance(settings["effective_preset"], dict)
+                    and isinstance(settings["base_performance"], dict)
+                    and isinstance(settings["performance_text"], str)
+                ):
+                    raise ValueError("invalid settings helper response")
+            except SelectionError:
+                raise
+            except Exception as exc:
+                if _blocks_queue(exc):
+                    raise
+                raise StorageObservationError(f"settings helper readback failed: {exc}") from exc
         performance = media / "performance.toml"
         with performance.open("x", encoding="utf-8") as stream:
             stream.write(settings["performance_text"] if settings else performance_text(media))
@@ -434,20 +504,32 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
         verify_argv = [str(python), str(DRIVER), "--_verify", str(media / "output")]
         if settings:
             verify_argv.append(str(performance))
-        command(
-            verify_argv,
-            evidence / "publication-readback",
-            120,
-        )
-        summary = json.loads(
-            (evidence / "publication-readback/stdout.txt").read_text(encoding="utf-8")
-        )
-        if settings:
-            if summary["preset"]["name"] != settings["effective_preset"]["name"]:
-                raise ValueError("published preset differs from requested job")
-            effective = summary["resolved_visual_config"].get("effective_preset")
-            if effective is not None and effective != settings["effective_preset"]:
-                raise ValueError("published effective preset differs from requested job")
+        try:
+            command(
+                verify_argv,
+                evidence / "publication-readback",
+                120,
+                helper="publication-readback",
+            )
+            summary = json.loads(
+                (evidence / "publication-readback/stdout.txt").read_text(encoding="utf-8")
+            )
+            if not isinstance(summary, dict) or not (
+                summary["status"] == "SUCCEEDED"
+                and isinstance(summary["output"]["path"], str)
+                and isinstance(summary["result_json"], str)
+            ):
+                raise ValueError("invalid publication helper response")
+            if settings:
+                if summary["preset"]["name"] != settings["effective_preset"]["name"]:
+                    raise ValueError("published preset differs from requested job")
+                effective = summary["resolved_visual_config"].get("effective_preset")
+                if effective is not None and effective != settings["effective_preset"]:
+                    raise ValueError("published effective preset differs from requested job")
+        except Exception as exc:
+            if _blocks_queue(exc):
+                raise
+            raise StorageObservationError(f"publication readback failed: {exc}") from exc
         verify(before)
         if audio.stat().st_mtime_ns != source_mtime:
             raise ValueError("source modification time changed")
@@ -501,7 +583,14 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
     if len(args_list) == 4 and args_list[0] == "--_settings":
-        print(json.dumps(job_settings(args_list[1], args_list[2], Path(args_list[3]))))
+        try:
+            settings = job_settings(args_list[1], args_list[2], Path(args_list[3]))
+        except SelectionError as exc:
+            print(
+                json.dumps({"helper": "settings", "status": "selection_error", "error": str(exc)})
+            )
+            return SETTINGS_SELECTION_EXIT
+        print(json.dumps(settings))
         return 0
     args = parser().parse_args(args_list)
     jobs: list[tuple[Path, str | None]] = (

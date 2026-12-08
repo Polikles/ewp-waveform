@@ -43,7 +43,12 @@ and have non-overlapping ordinary-CLI intervals. A valid/bad/valid variant check
 input-local continuation. Sources and collision-refused earlier publications
 remain unchanged. Existing single-file/repeated-`--audio` tests retain the saved
 production appearance and CPU `ribbon-lut` checks; safety tests retain global
-supervision/resource/storage/evidence dispatch fencing. These are short Linux
+supervision/resource/storage/evidence dispatch fencing.
+`tests/integration/test_production_helper_failures.py` injects child-side EIO and
+ENOSPC at the real settings and publication-readback subprocess boundaries, after
+a prior real publication. Both faults must fence further dispatch and preserve
+the earlier output/log tree's hashes and mtimes. Missing/malformed visual
+selections remain recoverable entry-local refusals. These are short Linux
 CPU correctness checks, not new style, NLE, Windows or performance acceptance.
 
 ## Independent CPU jobs: concurrency smoke

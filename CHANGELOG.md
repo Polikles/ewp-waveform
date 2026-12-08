@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Preserve failure scope across production settings/readback subprocesses. Only
+  explicitly certified missing/malformed/unsupported configuration selections
+  remain entry-local; child-side storage errors and unclassified helper failures
+  stop further dispatch. Treat all publication-readback failures conservatively
+  as global, preserving earlier publications and the ordinary rendering path.
+
 - Add repeated `--job AUDIO PRESET` pairs to the sequential production launcher,
   mutually exclusive with legacy `--audio`. Select existing named/saved visual
   presets per entry, with a serial CPU/non-LUT default supporting refined ribbon

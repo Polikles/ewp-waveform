@@ -97,7 +97,11 @@ profile work. For example, `--performance ribbon-lut` is appropriate only for
 supported refined-ribbon jobs, not Moving mouth. Unknown/malformed presets or
 profiles and unsupported style/profile combinations fail that entry without a
 silent fallback; subsequent entries are still attempted unless a global
-supervision/resource/storage failure blocks dispatch. Nonserial profiles such as
+supervision/resource/storage failure blocks dispatch. Internal settings helpers
+certify known selection errors explicitly; child-side I/O errors or unclassified
+helper failures stop the queue even when shutdown and free-space checks succeed.
+Any publication-readback failure also stops further dispatch conservatively;
+previously completed outputs and logs remain untouched. Nonserial profiles such as
 `balanced` and `maximum` are refused by this launcher. `--performance` with
 `--audio` is refused before output creation.
 
