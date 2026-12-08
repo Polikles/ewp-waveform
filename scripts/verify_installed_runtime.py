@@ -112,6 +112,8 @@ def main() -> None:
         assert isinstance(json.loads(schema.read_text(encoding="utf-8")), dict)
     startup = [sys.executable, "-m", "ewp_waveform"]
     run([*startup, "--help"], evidence / "cli-help.json")
+    console = Path(sys.executable).with_name("waveform.exe" if os.name == "nt" else "waveform")
+    run([str(console), "--help"], evidence / "console-help.json")
     run([*startup, "version"], evidence / "cli-version.json")
     run([sys.executable, "-m", "ewp_waveform.gui", "--help"], evidence / "gui-help.json")
     first, second = media / " first synthetic żółć.wav", media / "second synthetic.wav"

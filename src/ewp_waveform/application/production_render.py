@@ -42,9 +42,11 @@ from ewp_waveform.application.portable_experiments_state import (
 )
 from ewp_waveform.runtime import (
     checkout_root,
-    child_environment,
     python_module,
     resource_root,
+)
+from ewp_waveform.runtime import (
+    child_environment as child_environment,
 )
 
 ROOT = resource_root()
