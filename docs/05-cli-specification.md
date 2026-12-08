@@ -148,6 +148,47 @@ Dry-run expands the Cartesian matrix and reports SKIP/PROCESS/BLOCKED/UNSUPPORTE
 
 Frozen for `waveform` 0.0.0: 0 success; 2 config/CLI; 3 input; 4 capability; 5 render/output; 6 partial multi-job failure. See `09-state-errors-and-logging.md`.
 
+## Checkout production launcher: sequential preset pairs
+
+`scripts/render_refined_ribbon.py` is a prepared-runtime adapter to ordinary
+`waveform render`, separate from the `waveform` flags above. Its input forms are
+mutually exclusive:
+
+```text
+python scripts/render_refined_ribbon.py --audio AUDIO [--audio AUDIO ...]
+python scripts/render_refined_ribbon.py --job AUDIO PRESET [--job AUDIO PRESET ...] [--performance NAME_OR_PATH]
+```
+
+Each `--job` takes exactly two tokens, in order: one source file and one existing
+preset name or saved TOML path. Repeat pairs for an ordered in-process sequential
+queue; duplicate inputs and different styles on the same input are valid.
+Relative preset/profile TOML paths resolve from the caller's working directory.
+There is no manifest, inheritance, parallel scheduler, GUI or new renderer.
+
+`--audio` retains its existing saved production refined-ribbon appearance and
+serial CPU/ProRes4444 `ribbon-lut` policy. Explicit jobs instead default to serial
+CPU without ribbon-only LUT finishing; `iuris-ribbon-refined` and
+`iuris-moving-mouth` use their own saved settings unchanged. The optional
+`--performance` applies only to explicit jobs and to every pair: it accepts a
+name/TOML path with `jobs=1` (or omitted, the service default). Nonserial profiles
+are refused rather than rewritten. All jobs use full-source transparent ProRes4444
+and private scratch; no backend switch or visual overrides are added.
+
+Missing pair tokens, mixed input forms and `--performance` with `--audio` are CLI
+refusals. Unknown/invalid preset/profile selections and unsupported combinations
+fail the affected entry with no fallback. Existing global process ownership,
+resource/monitoring and evidence/storage failures stop further dispatch; completed
+publications remain intact. Fresh-root collision refusal, per-entry limits and
+single/multi-entry layouts remain unchanged. Launcher exit codes are 0 for all
+success, 6 for partial success, 2 for refusal or no successes; the batch summary
+separately counts successes, failures and entries not attempted.
+
+Request evidence records requested preset/profile tokens, resolved preset identity
+and effective preset. Service results and publication readback retain effective
+visual/execution metadata; LUT readback qualification is required only for a
+selected LUT profile. See [operator examples](../Instructions/runbook.md#sequential-jobs-with-different-saved-styles)
+and [configuration policy](06-configuration.md#production-launcher-explicit-job-policy).
+
 ## Refined ribbon appearance overrides
 
 `dry-run`, `preview` and `render` accept `--detail-level`, `--waveform-color`,

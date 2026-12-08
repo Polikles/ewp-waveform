@@ -195,6 +195,41 @@ to the parent before normal workdir cleanup. Unique PGM/qualification scratch is
 removed on success and failure. This bounded gate is not original-input/full-style
 performance confirmation or operator/NLE acceptance.
 
+## Production launcher explicit-job policy
+
+The checkout helper's repeated `--job AUDIO PRESET` interface selects a separate
+visual preset for each ordinary sequential render. It uses existing configuration
+loaders and renderer capability admission. Preset names and explicit TOML paths
+have the same meaning as `waveform render --preset`; the saved production variant
+is not silently substituted for a stock or custom preset. This is not a new
+configuration domain, project manifest or preset inheritance feature.
+
+Only explicit jobs default to a generated private `production-cpu-serial`
+performance profile: the committed serial policy's 60-second chunks, `jobs=1`,
+automatic FFmpeg threads and workdir retention settings, with
+`ribbon_finish_lut=false`. No committed performance/preset file changes. This
+supports existing refined ribbon and Moving mouth without requesting unsupported
+ribbon-only finishing. Repeated `--audio` retains the saved production preset and
+exact `ribbon-lut` policy unchanged.
+
+`--performance NAME_OR_PATH` is optional and available only with `--job`. The one
+selected execution profile applies to all pairs; it must request `jobs=1` (or omit
+jobs, the service's serial default). `balanced`/`maximum` are not serial profiles
+and are refused. Only `workdirs.root` is replaced with each job's owned scratch
+path; other settings are retained. The renderer still rejects unsupported
+combinations such as Moving mouth plus `ribbon-lut`, with no silent fallback to a
+different preset or finishing path. Performance settings do not intentionally
+change appearance. Fresh-root/resource/failure policies remain shared with the
+saved production helper.
+
+Request evidence preserves the requested token, resolved file hash and full
+loaded effective preset, plus the selected base and private performance profile
+identities. Successful readback records resolved visual/performance metadata and
+checks selected LUT policy and serial encoding. Refined-ribbon/Moving-mouth
+published effective presets must match the requested loaded preset. Non-LUT
+readback reports `lut_qualified=false`, not a failed or bypassed LUT qualification.
+This adds no performance, style, Windows or NLE acceptance claim.
+
 ## Moving mouth — preserved activity style
 
 `iuris-moving-mouth` selects `signal.fixed_axis_profile="moving-mouth-v1"`.

@@ -64,6 +64,50 @@ automatically retried; pass only failed or unattempted inputs with a fresh root.
 The growth limit and render timeout apply per input. The free-space reserve is
 checked throughout the run, including space used by completed files.
 
+### Sequential jobs with different saved styles
+
+Use repeated `--job AUDIO PRESET` pairs instead of `--audio` when each entry needs
+its own visual preset. Quote each path separately; each pair is one full-file job.
+For example, the same source may be rendered in two existing styles:
+
+```powershell
+py -3 scripts/render_refined_ribbon.py --job "D:\recordings\first speaker.wav" iuris-ribbon-refined --job "D:\recordings\first speaker.wav" iuris-moving-mouth
+```
+
+`PRESET` accepts an existing preset name or a saved `.toml` path. Relative TOML
+paths resolve from the calling directory. This selects saved settings, not new
+geometry or a new renderer. The stock `iuris-ribbon-refined` is not the helper's
+saved `iuris-ribbon-refined-production` variant; use that name or the saved
+production TOML explicitly if that appearance is intended. No visual settings are
+copied from a previous job or changed by the queue.
+
+Do not mix `--audio` and `--job` in one invocation. Explicit jobs default to an
+ordinary serial CPU profile (`jobs=1`, 60-second chunks, automatic FFmpeg threads,
+`ribbon_finish_lut=false`) so both refined ribbon and Moving mouth are supported.
+The original repeated-`--audio` command keeps its exact saved CPU/ProRes4444
+`ribbon-lut` policy and production appearance. Both forms remain sequential,
+full-file, transparent ProRes4444 only, with the same fresh-root, numbered-slot,
+resource, failure and exit-code rules above. One `--job` uses the single-job layout.
+
+Optionally add `--performance NAME_OR_PATH` to an explicit-job invocation. It
+applies to every job and must be a serial profile (`processing.jobs=1`, or omitted
+for the service's serial default). The helper relocates only its workdir root;
+it does not rewrite worker/thread/finishing settings to make an incompatible
+profile work. For example, `--performance ribbon-lut` is appropriate only for
+supported refined-ribbon jobs, not Moving mouth. Unknown/malformed presets or
+profiles and unsupported style/profile combinations fail that entry without a
+silent fallback; subsequent entries are still attempted unless a global
+supervision/resource/storage failure blocks dispatch. Nonserial profiles such as
+`balanced` and `maximum` are refused by this launcher. `--performance` with
+`--audio` is refused before output creation.
+
+Per-job request evidence records the exact requested preset/profile token,
+resolved preset file identity and effective preset. Published result/readback
+records retain effective visual and execution settings. LUT qualification remains
+mandatory when LUT is selected, but non-LUT jobs do not claim or require it. These
+queue checks do not establish full-source style, performance, Windows or NLE
+acceptance.
+
 Parallel file processing on CPU and GPU is future experimental work, not an option
 of this queue. CPU tests can run on the project VM; GPU tests require the operator's
 GPU workstation. Neither backend's throughput is established by queue correctness

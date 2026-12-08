@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run ordinary full-file CPU serial/LUT renders with prepared tools only."""
+"""Run ordinary full-file CPU jobs; preserve the saved refined-ribbon default."""
 
 from __future__ import annotations
 

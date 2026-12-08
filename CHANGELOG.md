@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Add repeated `--job AUDIO PRESET` pairs to the sequential production launcher,
+  mutually exclusive with legacy `--audio`. Select existing named/saved visual
+  presets per entry, with a serial CPU/non-LUT default supporting refined ribbon
+  and Moving mouth. Optional explicit-job `--performance` accepts serial profiles
+  without silently rewriting incompatible selections. Retain requested/effective
+  preset provenance and policy-aware publication readback. Preserve repeated
+  `--audio`'s saved production CPU/ProRes4444 `ribbon-lut` path, queue ordering,
+  failure isolation and global fail-closed rules; no new renderer, visual default,
+  concurrency or Windows/GPU/full-media qualification.
+
 - Add a bounded synthetic CPU integration smoke for independent ordinary jobs
   run sequentially versus externally concurrently. Check output/alpha/timing
   equivalence and local input-failure independence without adding production

@@ -1,4 +1,4 @@
-"""Reuse-only launcher for the ordinary full-file CPU refined-ribbon CLI.
+"""Reuse-only sequential launcher for ordinary full-file CPU waveform jobs.
 
 Stdlib bootstrap only. Rendering stays behind the public CLI/application service;
 there are no experimental adapters, dependency installers, or recovery changes.
@@ -61,7 +61,9 @@ def child_environment(media: Path) -> dict[str, str]:
     return env
 
 
-def cli_command(python: Path, audio: Path, media: Path, performance: Path) -> list[str]:
+def cli_command(
+    python: Path, audio: Path, media: Path, performance: Path, preset: str | Path = PRESET
+) -> list[str]:
     """Exactly one ordinary full-file render; no --full campaign or clip bounds."""
     return [
         str(python),
@@ -72,7 +74,7 @@ def cli_command(python: Path, audio: Path, media: Path, performance: Path) -> li
         "--config",
         str(CONFIG),
         "--preset",
-        str(PRESET),
+        str(preset),
         "--performance",
         str(performance),
         "--format",
@@ -82,14 +84,66 @@ def cli_command(python: Path, audio: Path, media: Path, performance: Path) -> li
     ]
 
 
-def performance_text(media: Path) -> str:
-    # Keep all committed serial/LUT policies; change only scratch placement.
-    return PERFORMANCE.read_text(encoding="utf-8").replace(
-        "[workdirs]", "[workdirs]\nroot = " + json.dumps((media / "work").as_posix())
+def _toml_value(value: Any) -> str:
+    if isinstance(value, dict):
+        items = ", ".join(f"{json.dumps(key)} = {_toml_value(item)}" for key, item in value.items())
+        return "{ " + items + " }"
+    if isinstance(value, list):
+        return "[" + ", ".join(_toml_value(item) for item in value) + "]"
+    if isinstance(value, (str, bool, int, float)):
+        return json.dumps(value, allow_nan=False)
+    raise ValueError(f"unsupported performance value: {value!r}")
+
+
+def performance_text(media: Path, performance: Path | None = PERFORMANCE) -> str:
+    """Relocate scratch only; None selects the explicit-job serial non-LUT policy."""
+    if performance == PERFORMANCE:
+        # Preserve the saved production helper's exact existing policy.
+        return PERFORMANCE.read_text(encoding="utf-8").replace(
+            "[workdirs]", "[workdirs]\nroot = " + json.dumps((media / "work").as_posix())
+        )
+    from ewp_waveform.config.load import load_performance
+
+    profile = load_performance(str(performance or PERFORMANCE)).model_dump(exclude_none=True)
+    if performance is None:
+        profile["name"] = "production-cpu-serial"
+        profile["description"] = "Ordinary serial CPU execution without ribbon-only LUT finishing."
+        profile["processing"]["ribbon_finish_lut"] = False
+    jobs = profile["processing"].get("jobs", 1)
+    if type(jobs) is not int or jobs != 1:
+        raise ValueError("production queue requires processing.jobs = 1")
+    profile["workdirs"]["root"] = (media / "work").as_posix()
+    return "\n".join(f"{json.dumps(key)} = {_toml_value(value)}" for key, value in profile.items())
+
+
+def job_settings(preset: str, performance: str, media: Path) -> dict[str, Any]:
+    """Resolve explicit jobs in the prepared interpreter, not the stdlib bootstrap."""
+    from ewp_waveform.config.load import load_preset, resolve_named_toml
+    from ewp_waveform.paths import builtin_performance_dir, builtin_presets_dir
+
+    preset_path = resolve_named_toml(preset, builtin_presets_dir()).resolve()
+    visual = load_preset(str(preset_path))
+    performance_path = (
+        resolve_named_toml(performance, builtin_performance_dir()).resolve()
+        if performance
+        else None
     )
+    return {
+        "preset": identity(preset_path),
+        "effective_preset": visual.model_dump(mode="json"),
+        "base_performance": identity(performance_path or PERFORMANCE),
+        "performance_text": performance_text(media, performance_path),
+    }
 
 
-def publication_summary(output: Path) -> dict[str, Any]:
+def _config_reference(value: str) -> str:
+    # Child processes run from ROOT; resolve explicit paths relative to the caller.
+    if Path(value).suffix == ".toml" or "/" in value or "\\" in value:
+        return str(Path(value).expanduser().absolute())
+    return value
+
+
+def publication_summary(output: Path, require_lut: bool = True) -> dict[str, Any]:
     """Read back the ordinary service's published schema-valid result and asset."""
     from ewp_waveform.application.results import result_payload_errors
 
@@ -106,17 +160,26 @@ def publication_summary(output: Path) -> dict[str, Any]:
     mov = Path(outputs[0]["path"])
     if not mov.resolve().is_relative_to(output.resolve()) or not mov.is_file():
         raise ValueError("published asset missing or outside owned output")
-    diagnostic = payload["performance"]["extras"]["ribbon_finish_lut"]
-    if diagnostic["status"] != "succeeded" or not diagnostic["qualification"]["passed"]:
-        raise ValueError("per-encode CPU LUT qualification did not pass")
+    resolved_performance = payload["resolved_performance_config"]
+    if resolved_performance.get("ribbon_finish_lut", False) is not require_lut:
+        raise ValueError("published LUT policy differs from requested execution")
+    if require_lut:
+        diagnostic = payload["performance"]["extras"].get("ribbon_finish_lut", {})
+        if diagnostic.get("status") != "succeeded" or not diagnostic.get("qualification", {}).get(
+            "passed"
+        ):
+            raise ValueError("per-encode CPU LUT qualification did not pass")
     if payload["analysis"]["encode_workers"] != 1:
         raise ValueError("ordinary production render was not serial")
     return {
         "status": "SUCCEEDED",
         "result_json": str(results[0]),
         "output": identity(mov),
-        "lut_qualified": True,
+        "lut_qualified": require_lut,
         "encode_workers": 1,
+        "preset": payload["preset"],
+        "resolved_visual_config": payload["resolved_visual_config"],
+        "resolved_performance_config": resolved_performance,
         "scope": "ordinary service validated/published; no new performance or NLE qualification",
     }
 
@@ -164,12 +227,22 @@ def select_tools(
 
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
-    result.add_argument(
+    inputs = result.add_mutually_exclusive_group(required=True)
+    inputs.add_argument(
         "--audio",
         type=Path,
         action="append",
-        required=True,
-        help="repeat for each full-file render",
+        help="repeat for each saved production refined-ribbon render (unchanged CPU/LUT)",
+    )
+    inputs.add_argument(
+        "--job",
+        nargs=2,
+        action="append",
+        metavar=("AUDIO", "PRESET"),
+        help="repeat ordered AUDIO and preset name/TOML path pairs; serial CPU, non-LUT by default",
+    )
+    result.add_argument(
+        "--performance", help="name/TOML path for --job only; must request jobs=1; no fallback"
     )
     result.add_argument("--python", type=Path, help="existing locked Python 3.12 (never installed)")
     result.add_argument("--ffmpeg", type=Path)
@@ -311,34 +384,70 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
             raise ValueError("selected PATH does not resolve the exact requested tools")
         for name, path in (("ffmpeg", ffmpeg), ("ffprobe", ffprobe)):
             command([str(path), "-version"], evidence / (name + "-version"), 30)
+        requested_preset = getattr(args, "job_preset", None)
+        settings: dict[str, Any] | None = None
+        if requested_preset is not None:
+            command(
+                [
+                    str(python),
+                    str(DRIVER),
+                    "--_settings",
+                    args.preset_reference,
+                    args.performance_reference or "",
+                    str(media),
+                ],
+                evidence / "settings",
+                120,
+            )
+            settings = json.loads((evidence / "settings/stdout.txt").read_text(encoding="utf-8"))
         performance = media / "performance.toml"
         with performance.open("x", encoding="utf-8") as stream:
-            stream.write(performance_text(media))
-        render_argv = cli_command(python, audio, media, performance)
+            stream.write(settings["performance_text"] if settings else performance_text(media))
+        render_argv = cli_command(
+            python, audio, media, performance, settings["preset"]["path"] if settings else PRESET
+        )
         save(
             evidence / "request.json",
             {
                 "audio": before,
                 "tools": tools,
-                "preset": identity(PRESET),
-                "base_performance": identity(PERFORMANCE),
+                "requested_preset": requested_preset if settings else str(PRESET),
+                "requested_performance": args.performance if settings else str(PERFORMANCE),
+                "preset": settings["preset"] if settings else identity(PRESET),
+                "base_performance": (
+                    settings["base_performance"] if settings else identity(PERFORMANCE)
+                ),
+                **({"effective_preset": settings["effective_preset"]} if settings else {}),
                 "performance": identity(performance),
                 "config": identity(CONFIG),
                 "argv": render_argv,
                 "limits": limits,
-                "mode": "ordinary full-file CPU serial/LUT; no experimental --full",
+                "mode": (
+                    "ordinary full-file CPU serial; no experimental --full"
+                    if settings
+                    else "ordinary full-file CPU serial/LUT; no experimental --full"
+                ),
             },
         )
         print(f"Output root: {media}\nLogs: {evidence}", flush=True)
         command(render_argv, evidence / "ordinary-cli", args.timeout_seconds)
+        verify_argv = [str(python), str(DRIVER), "--_verify", str(media / "output")]
+        if settings:
+            verify_argv.append(str(performance))
         command(
-            [str(python), str(DRIVER), "--_verify", str(media / "output")],
+            verify_argv,
             evidence / "publication-readback",
             120,
         )
         summary = json.loads(
             (evidence / "publication-readback/stdout.txt").read_text(encoding="utf-8")
         )
+        if settings:
+            if summary["preset"]["name"] != settings["effective_preset"]["name"]:
+                raise ValueError("published preset differs from requested job")
+            effective = summary["resolved_visual_config"].get("effective_preset")
+            if effective is not None and effective != settings["effective_preset"]:
+                raise ValueError("published effective preset differs from requested job")
         verify(before)
         if audio.stat().st_mtime_ns != source_mtime:
             raise ValueError("source modification time changed")
@@ -378,9 +487,32 @@ def main(argv: list[str] | None = None) -> int:
     if len(args_list) == 2 and args_list[0] == "--_verify":
         print(json.dumps(publication_summary(Path(args_list[1]))))
         return 0
+    if len(args_list) == 3 and args_list[0] == "--_verify":
+        from ewp_waveform.config.load import load_performance
+
+        profile = load_performance(args_list[2])
+        print(
+            json.dumps(
+                publication_summary(
+                    Path(args_list[1]),
+                    require_lut=bool(profile.processing.get("ribbon_finish_lut", False)),
+                )
+            )
+        )
+        return 0
+    if len(args_list) == 4 and args_list[0] == "--_settings":
+        print(json.dumps(job_settings(args_list[1], args_list[2], Path(args_list[3]))))
+        return 0
     args = parser().parse_args(args_list)
-    count = len(args.audio)
+    jobs: list[tuple[Path, str | None]] = (
+        [(Path(audio), preset) for audio, preset in args.job]
+        if args.job
+        else [(audio, None) for audio in args.audio]
+    )
+    count = len(jobs)
     try:
+        if args.performance and not args.job:
+            raise ValueError("--performance requires --job; --audio keeps its saved CPU/LUT policy")
         for name in ("max_growth_gib", "reserve_gib", "timeout_seconds"):
             value = getattr(args, name)
             if not math.isfinite(value) or value <= 0:
@@ -410,14 +542,24 @@ def main(argv: list[str] | None = None) -> int:
 
     succeeded = 0
     failed = 0
-    for index, source in enumerate(args.audio, 1):
+    for index, (source, preset) in enumerate(jobs, 1):
+        # Keep _render_one's four-argument interface and isolate each job's selection.
+        job_args = argparse.Namespace(**vars(args))
+        job_args.job_preset = preset
+        job_args.preset_reference = _config_reference(preset) if preset is not None else None
+        job_args.performance_reference = (
+            _config_reference(args.performance) if args.performance else None
+        )
         media, evidence = output_root, evidence_root
         if count > 1:
             slot = f"{index:02d}"
             media, evidence = tracks / slot, evidence_root / slot
-            print(f"Input {index}/{count}: {source}", flush=True)
+            print(
+                f"Input {index}/{count}: {source}" + (f" [preset: {preset}]" if preset else ""),
+                flush=True,
+            )
         try:
-            _render_one(args, source, media, evidence)
+            _render_one(job_args, source, media, evidence)
         except (OSError, ValueError, RuntimeError) as exc:
             failed += 1
             context = f"{source}: " if count > 1 else ""

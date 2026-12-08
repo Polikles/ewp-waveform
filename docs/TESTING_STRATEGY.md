@@ -33,6 +33,19 @@ Small visual/timing fixtures. Use documented tolerances when byte identity is in
 
 Correctness tests determine whether contracts are satisfied. Benchmarks measure quality/performance tradeoffs and may justify explicit default changes later.
 
+## Sequential mixed-style queue
+
+`tests/integration/test_production_mixed_styles.py` invokes the normal
+`render_refined_ribbon.py` entry point with repeated explicit `--job AUDIO PRESET`
+pairs. Two synthetic mono inputs select existing refined-ribbon and Moving mouth
+presets, publish distinct schema-valid results and transparent ProRes 4444 MOVs,
+and have non-overlapping ordinary-CLI intervals. A valid/bad/valid variant checks
+input-local continuation. Sources and collision-refused earlier publications
+remain unchanged. Existing single-file/repeated-`--audio` tests retain the saved
+production appearance and CPU `ribbon-lut` checks; safety tests retain global
+supervision/resource/storage/evidence dispatch fencing. These are short Linux
+CPU correctness checks, not new style, NLE, Windows or performance acceptance.
+
 ## Independent CPU jobs: concurrency smoke
 
 `tests/integration/test_production_queue_cpu_concurrency.py` exercises two tiny
