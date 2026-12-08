@@ -124,6 +124,13 @@ class LocalGUIHandler(BaseHTTPRequestHandler):
                 self._reply(200, self.server.controller.snapshot())
             elif path == "/api/presets":
                 self._reply(200, {"presets": self.server.controller.presets()})
+            elif path == "/api/output-suggestion":
+                params = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+                if set(params) - {"first", "second"} or any(len(v) != 1 for v in params.values()):
+                    raise ValueError("expected first and second built-in preset names only")
+                self._reply(200, self.server.controller.output_suggestion(
+                    **{key: values[0] for key, values in params.items()}
+                ))
             elif path == "/api/browse":
                 params = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
                 if set(params) - {"path"} or len(params.get("path", [])) > 1:
@@ -194,6 +201,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument(
+        "--data-root",
+        help="trusted existing data root; offers fresh children under its output directory",
+    )
+    parser.add_argument(
         "--python", type=Path, default=Path(sys.executable),
         help="trusted existing Python 3.12 executable; no installation attempted",
     )
@@ -208,6 +219,7 @@ def main(argv: list[str] | None = None) -> int:
             if selected is not None and (not selected.is_absolute() or not selected.is_file()):
                 raise ValueError(f"--{label} must name an existing absolute executable path")
         controller = LocalGUIController(
+            data_root=args.data_root,
             execution_options=ExecutionOptions(
                 python=args.python, ffmpeg=args.ffmpeg, ffprobe=args.ffprobe,
             )

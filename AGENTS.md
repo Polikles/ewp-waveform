@@ -24,7 +24,10 @@ are in scope under `EXPERIMENTS.md`; qualification and operator acceptance remai
 Ubuntu is a reference environment, not a permanent deployment restriction. The separately
 authorized first GUI slice is a loopback-only local two-file sequential CPU workflow;
 see `docs/26-local-gui.md`. Native Windows GUI packaging/acceptance, final branding,
-GPU GUI work and public release remain deferred. Do not expand the GUI as part of
+GPU GUI work and public release remain deferred. The separately authorized first
+internal Windows per-user install/check/launch slice is defined in
+`docs/28-windows-installer.md`; native acceptance and redistribution remain gates.
+Do not expand the GUI as part of
 performance experiments.
 
 Do not introduce speculative infrastructure.

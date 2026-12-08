@@ -26,9 +26,9 @@ from tests.integration.test_production_render_cli import write_mono
 def test_gui_http_real_mixed_presets_and_input_failure(
     tmp_path: Path, bad_index: int | None
 ) -> None:
-    inputs = tmp_path / " input directory with spaces "
+    inputs = tmp_path / " wejście Łódź with spaces "
     inputs.mkdir()
-    first, second = inputs / " first audio.wav", inputs / " second audio.wav"
+    first, second = inputs / " pierwsze żółć.wav", inputs / " drugie źródło.wav"
     for index, source in enumerate((first, second)):
         if index == bad_index:
             source.write_bytes(b"not a WAV: controlled recoverable input failure")
@@ -36,9 +36,12 @@ def test_gui_http_real_mixed_presets_and_input_failure(
             write_mono(source, frequency=330 + index * 220)
     sources = [(identity(p), p.stat().st_mtime_ns) for p in (first, second)]
     root = tmp_path / " fresh GUI output "
+    data = tmp_path / "Dane Łódź"
+    (data / "output").mkdir(parents=True)
     presets = ["iuris-ribbon-refined", "iuris-moving-mouth"]
     controller = LocalGUIController(
-        execution_options=ExecutionOptions(timeout_seconds=45, max_growth_gib=0.125)
+        execution_options=ExecutionOptions(timeout_seconds=45, max_growth_gib=0.125),
+        data_root=data,
     )
     server = create_server(controller, port=0)
     assert server.server_address[0] == "127.0.0.1"
@@ -58,6 +61,10 @@ def test_gui_http_real_mixed_presets_and_input_failure(
     try:
         _, catalog = request("/api/presets")
         assert set(presets) <= set(catalog["presets"])
+        if bad_index is None:
+            _, suggestion = request("/api/output-suggestion")
+            root = Path(suggestion["output_root"])
+            assert root.parent == data / "output" and not root.exists()
         payload = {
             "jobs": [{"audio": str(p), "preset": preset} for p, preset in zip(
                 (first, second), presets, strict=True

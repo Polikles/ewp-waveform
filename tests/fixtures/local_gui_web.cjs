@@ -28,6 +28,8 @@ const buttons = ["audio-1", "audio-2", "output-root"].map((id) => {
 let state = {busy: false, jobs: [], error: ""};
 let pollFailure = false;
 let rejectStart = false;
+let suggestionNumber = 0;
+const scenario = process.argv[3];
 const requests = [];
 const timers = [];
 const browsePath = "/local/ parent with spaces ";
@@ -41,6 +43,10 @@ const context = {
     let data = state;
     let ok = true;
     if (path === "/api/presets") data = {presets: ["iuris-ribbon-refined", "iuris-moving-mouth"]};
+    if (path.startsWith("/api/output-suggestion")) data = scenario === "installed-output" ? {
+      output_parent: "/Dane Łódź/output",
+      output_root: `/Dane Łódź/output/readable pair -- ${++suggestionNumber}`
+    } : {output_parent: "", output_root: ""};
     if (path.startsWith("/api/browse")) data = {
       path: browsePath, parent: "/local", entries: [{name: " leading audio.wav", path: pickedAudio, directory: false}]
     };
@@ -59,7 +65,6 @@ async function main() {
   vm.runInNewContext(fs.readFileSync(process.argv[2], "utf8"), context);
   await flush();
   assert.equal($("settings").disabled, false);
-  const scenario = process.argv[3];
   if (scenario === "reconnect-idle" || scenario === "reconnect-running") {
     const running = scenario === "reconnect-running";
     state = {
@@ -123,6 +128,24 @@ async function main() {
     await $("choose-output").fire("click");
     assert.equal($("output-root").value, previous);
     assert.equal($("browse-error").hidden, false);
+  } else if (scenario === "installed-output") {
+    assert.equal($("output-root").value, "/Dane Łódź/output/readable pair -- 1");
+    assert.equal($("suggest-output").hidden, false);
+    assert.match($("output-default").textContent, /Default parent: \/Dane Łódź\/output/);
+    await $("preset-1").fire("change"); await flush();
+    assert.equal($("output-root").value, "/Dane Łódź/output/readable pair -- 2");
+    const custom = "/Własny żółć/ dokładny wynik ";
+    $("output-root").value = custom;
+    await $("preset-2").fire("change"); await flush();
+    assert.equal($("output-root").value, custom, "preset changes preserve custom path");
+    $("audio-1").value = "/Dane Łódź/a.wav"; $("audio-2").value = "/Dane Łódź/b.wav";
+    await $("render-form").fire("submit");
+    assert.equal(JSON.parse(requests.find((r) => r.path === "/api/start").options.body).output_root, custom);
+    await $("suggest-output").fire("click"); await flush();
+    assert.equal($("output-root").value, "/Dane Łódź/output/readable pair -- 3");
+    state = {busy: true, jobs: [], error: ""}; await tick();
+    state = {busy: false, jobs: [], error: ""}; await tick(); await flush();
+    assert.equal($("output-root").value, "/Dane Łódź/output/readable pair -- 4", "new child after queue");
   } else { throw new Error("unknown scenario: " + scenario); }
   console.log("PASSED " + scenario);
 }

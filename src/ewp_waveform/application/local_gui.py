@@ -7,15 +7,23 @@ There is no cancellation or force-shutdown API.
 from __future__ import annotations
 
 import json
+import os
 import stat
 import sys
 import threading
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from ewp_waveform.application import production_render as production
 from ewp_waveform.application.portable_experiments_state import outside_git
+from ewp_waveform.config.filenames import (
+    collision_key,
+    no_link_components,
+    suggested_name,
+    validate_windows_path,
+)
 from ewp_waveform.config.load import list_presets
 
 
@@ -63,12 +71,15 @@ def _absolute(value: object, label: str) -> Path:
     path = Path(value)
     if not path.is_absolute():
         raise ValueError(f"{label} must be an absolute path")
+    if ".." in path.parts or str(path) != value:
+        raise ValueError(f"{label} must be an exact path without traversal or normalization")
+    if os.name == "nt":
+        validate_windows_path(value)
     return path
 
 
 def _no_symlink_components(path: Path) -> None:
-    if any(item.is_symlink() for item in (path, *path.parents)):
-        raise ValueError("symlink paths are not supported")
+    no_link_components(path)
 
 
 def browse(path: str | None = None) -> dict[str, Any]:
@@ -95,6 +106,7 @@ class LocalGUIController:
     def __init__(
         self, *, options: list[str] | None = None,
         execution_options: ExecutionOptions | None = None,
+        data_root: Path | str | None = None,
     ) -> None:
         if options is not None and execution_options is not None:
             raise ValueError("supply options or execution_options, not both")
@@ -121,6 +133,36 @@ class LocalGUIController:
             for name, path in list_presets()
             if not path.is_symlink() and path.is_file()
         }
+        self._default_output_parent: Path | None = None
+        if data_root is not None:
+            data_root = _absolute(str(data_root), "data_root")
+            parent = data_root / "output"
+            _no_symlink_components(parent)
+            if not parent.is_dir():
+                raise ValueError("--data-root requires an existing data_root/output directory")
+            outside_git([parent])
+            self._default_output_parent = parent
+
+    def output_suggestion(self, first: str = "iuris-ribbon-refined",
+                          second: str = "iuris-moving-mouth") -> dict[str, str]:
+        """Offer a fresh uncreated child, with no writes or fallback destination."""
+        if first not in self._presets or second not in self._presets:
+            raise ValueError("select built-in presets for the output suggestion")
+        parent = self._default_output_parent
+        if parent is None:
+            return {"output_parent": "", "output_root": ""}
+        _no_symlink_components(parent)
+        if not parent.is_dir():
+            raise ValueError("configured data output parent is unavailable; no fallback selected")
+        existing = {collision_key(p.name) for p in parent.iterdir()}
+        for _ in range(32):
+            # The random queue ID is storage metadata, never a render signature.
+            label = f"{first} + {second} -- {uuid4().hex[:12]}"
+            name = suggested_name(parent, label, max_units=112)
+            root = parent / name
+            if collision_key(name) not in existing and not root.exists():
+                return {"output_parent": str(parent), "output_root": str(root)}
+        raise FileExistsError("could not suggest a fresh output child; try again")
 
     def presets(self) -> list[str]:
         return sorted(self._presets)
@@ -160,7 +202,8 @@ class LocalGUIController:
             if root.exists() or root.is_symlink():
                 raise FileExistsError("output_root already exists; select a NEW path")
             _no_symlink_components(root)
-            root = root.resolve()
+            if str(root.resolve()) != str(root):
+                raise ValueError("output_root must not require filesystem path normalization")
             outside_git([root])
             for job in jobs:
                 outside_git([root], Path(job.audio))

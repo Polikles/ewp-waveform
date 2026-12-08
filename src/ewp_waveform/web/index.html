@@ -21,7 +21,7 @@
           <div class="file-row">
             <span class="number">02</span><div class="source"><label for="audio-2">Second audio file</label><div class="input-group"><input id="audio-2" required placeholder="Absolute path to audio" autocomplete="off"><button type="button" data-browse="audio-2">Browse…</button></div></div><div class="preset"><label for="preset-2">Saved preset</label><select id="preset-2" required></select></div>
           </div>
-          <div class="destination"><label for="output-root">Fresh output directory</label><div class="input-group"><input id="output-root" required placeholder="New absolute directory path (must not exist)" autocomplete="off"><button type="button" data-browse="output-root">Choose parent…</button></div><p class="hint">Choose a parent and a new folder name, or type the complete new path. Existing destinations are refused.</p></div>
+          <div class="destination"><label for="output-root">Exact fresh output directory</label><div class="input-group"><input id="output-root" required placeholder="New absolute directory path (must not exist)" autocomplete="off"><button type="button" data-browse="output-root">Choose parent…</button><button type="button" id="suggest-output" hidden>Suggest fresh default</button></div><p id="output-default" class="hint"></p><p class="hint">Use the offered fresh child, choose a parent and new folder name, or type an exact custom destination. Existing destinations are refused; custom paths are never silently renamed or moved.</p></div>
           <button id="start" class="primary" type="submit">Start sequential CPU render</button>
           <span class="hint">ProRes 4444 MOV + result JSON · no visual overrides</span>
         </fieldset>
@@ -36,7 +36,7 @@
       <div id="jobs" aria-live="polite"><p class="muted">Each entry will show its state, selected preset, and published MOV and JSON paths here.</p></div>
       <p id="batch-output" class="hint"></p>
     </section>
-    <footer>Keep this terminal service running until the queue finishes. Closing the browser does not cancel a render. This is a local checkout workflow, not Windows packaging or NLE acceptance.</footer>
+    <footer>Keep this terminal service running until the queue finishes. Closing the browser does not cancel a render. Native Windows and NLE acceptance are separate verification steps.</footer>
   </main>
   <dialog id="browser" aria-labelledby="browser-title">
     <button id="browse-close" class="close" type="button" aria-label="Close file browser">Close</button>

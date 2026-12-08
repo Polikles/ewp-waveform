@@ -1,0 +1,30 @@
+{
+  "iuris-default": {
+    "sha256": "d962cd4bbfeae883b9346597fd05ba7a74b419885913268112b5619ba0a67881",
+    "signature": "55239a23bbb3bb969bfea70f9ad28866916d2abf2ae2c56b03351ca3db3dd04b"
+  },
+  "iuris-moving-mouth": {
+    "sha256": "da961c2897592507bc51dff524a095fa16f2f691433dc0ebb635ca16a03f3343",
+    "signature": "8c55b8d30ec96200ddc8b56a86e7a6909527080628c3a7e5c0a38c144a3b064d"
+  },
+  "iuris-ribbon-fixed": {
+    "sha256": "0dfbfd602c363bc3dbdf1d6ff77bea09e6a4fb80bb71376994f4b3c81d8ea170",
+    "signature": "d3c0b203e4ad0878994d685f41652ee661f282628b67932a225af496456e50ba"
+  },
+  "iuris-ribbon-refined": {
+    "sha256": "8324807de3b474857667602c8fb1572ebc9f6258a91997c949593ce42a130055",
+    "signature": "b768741fd415438879ceebcc671f1fd2fe5877359de276e7404d721615d7936c"
+  },
+  "iuris-ribbon-refined-production": {
+    "sha256": "746aebd468624773fd5169ad53f3e1bd073858e04069434cf18e05f729275bc4",
+    "signature": "00101abfe1f661815f8fd5876a407bd4fd470567ee55bf8deaf9782acc757210"
+  },
+  "iuris-spectrum": {
+    "sha256": "a4dd0fe3e073f51275c3902d03ad9bb4d812b39f667fea719c828367c164fa48",
+    "signature": "9b984d911b1099f0a116fa3a60d63c70b483dac966cb0c258d53449e9078176d"
+  },
+  "minimal": {
+    "sha256": "f1662d65c31b7c35a38b8b80bb1ffdfe06df5e290a9cfb176dc704bd920392e2",
+    "signature": "06f9c4e937c436eb1c19bcc1c6ca348ea38d4bd8d4b5bb5f0bae68c4d1be3592"
+  }
+}

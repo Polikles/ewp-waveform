@@ -41,7 +41,7 @@ def test_installed_resources_are_relative_to_package_not_caller(
     assert runtime.checkout_root() is None
     assert project_root() == package / "resources"
     assert runtime.python_module(Path("/private/python"), "worker", "--flag") == [
-        "/private/python", "-I", "-m", "worker", "--flag",
+        "/private/python", "-I", "-B", "-m", "worker", "--flag",
     ]
 
 
@@ -133,7 +133,7 @@ def test_installed_cli_argv_keeps_render_policy_and_isolates_imports(
     argv = production.cli_command(
         Path(sys.executable), tmp_path / "source.wav", tmp_path, tmp_path / "performance.toml",
     )
-    assert argv[:5] == [sys.executable, "-I", "-m", "ewp_waveform", "render"]
+    assert argv[:6] == [sys.executable, "-I", "-B", "-m", "ewp_waveform", "render"]
     assert argv[argv.index("--format") + 1] == "prores4444"
     assert not {"--full", "--force", "--start", "--duration", "--cuda"}.intersection(argv)
 

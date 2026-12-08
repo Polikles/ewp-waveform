@@ -10,6 +10,23 @@
   let directory = "";
   let parent = "";
   let lastJobs = "";
+  let suggestedRoot = "";
+
+  async function suggestOutput(force = false) {
+    const previous = $("output-root").value;
+    if (!force && previous && previous !== suggestedRoot) return;
+    try {
+      const first = encodeURIComponent($("preset-1").value);
+      const second = encodeURIComponent($("preset-2").value);
+      const data = await api(`/api/output-suggestion?first=${first}&second=${second}`);
+      $("suggest-output").hidden = !data.output_parent;
+      $("output-default").textContent = data.output_parent ? `Default parent: ${data.output_parent}. The suggested child is not created until Start.` : "";
+      if (data.output_root && $("output-root").value === previous) {
+        suggestedRoot = data.output_root;
+        $("output-root").value = suggestedRoot;
+      }
+    } catch (error) { showError("error", error.message); }
+  }
 
   function showError(id, message) {
     $(id).textContent = message || "";
@@ -35,6 +52,7 @@
     return node;
   }
   function render(state) {
+    const finished = busy && !state.busy;
     busy = state.busy;
     controls();
     const jobs = state.jobs || [];
@@ -43,6 +61,7 @@
     const active = jobs.find((job) => job.state === "RUNNING");
     $("active").textContent = busy ? (active ? `Rendering: ${active.audio} · ${active.preset}` : "Preparing the sequential queue…") : jobs.length ? "Queue finished. Use a fresh output directory for another run." : "Ready when you are.";
     $("batch-output").textContent = state.output_root ? `Output and local logs: ${state.output_root}` : "";
+    if (finished) suggestOutput();
     if (state.error) showError("error", state.error);
     const serialized = JSON.stringify(jobs);
     if (serialized !== lastJobs && jobs.length) {
@@ -123,6 +142,8 @@
     });
   });
   $("browse-close").addEventListener("click", () => $("browser").close());
+  $("suggest-output").addEventListener("click", () => suggestOutput(true));
+  for (const i of [1, 2]) $(`preset-${i}`).addEventListener("change", () => suggestOutput());
   $("browse-go").addEventListener("click", () => browse($("browse-path").value));
   $("browse-path").addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); browse($("browse-path").value); } });
   $("browse-up").addEventListener("click", () => browse(parent));
@@ -142,6 +163,7 @@
         for (const name of presets) { const option = addText($(`preset-${i}`), "option", name); option.value = name; }
         $(`preset-${i}`).value = presets.includes(i === 1 ? "iuris-ribbon-refined" : "iuris-moving-mouth") ? (i === 1 ? "iuris-ribbon-refined" : "iuris-moving-mouth") : presets[0];
       }
+      await suggestOutput();
       poll();
     } catch (error) { showError("error", error.message); $("connection").textContent = "Could not load local presets. Check the terminal and reopen its launch URL."; }
   }

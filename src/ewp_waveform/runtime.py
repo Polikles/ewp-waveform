@@ -27,7 +27,7 @@ def resource_root() -> Path:
 
 def python_module(python: Path, module: str, *arguments: str) -> list[str]:
     """Installed workers ignore CWD, user site and injected Python environment."""
-    isolation = [] if checkout_root() is not None else ["-I"]
+    isolation = [] if checkout_root() is not None else ["-I", "-B"]
     return [str(python), *isolation, "-m", module, *arguments]
 
 

@@ -134,10 +134,13 @@ def main() -> None:
     assert saved["lut_qualified"] and saved["encode_workers"] == 1
     assert saved_result["resolved_performance_config"]["ribbon_finish_lut"]
     movs = [verify_mov(Path(saved["output"]["path"]), args.ffmpeg, args.ffprobe)]
+    data_root = media / "WaveformData żółć"
+    for folder in ("output", "presets", "profiles", "settings", "work", "logs"):
+        (data_root / folder).mkdir(parents=True, exist_ok=False)
     controller = LocalGUIController(execution_options=ExecutionOptions(
         python=Path(sys.executable), ffmpeg=Path(args.ffmpeg), ffprobe=Path(args.ffprobe),
         timeout_seconds=90, max_growth_gib=0.125,
-    ))
+    ), data_root=data_root)
     server = create_server(controller, port=0)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -158,34 +161,47 @@ def main() -> None:
         assert request("/api/state")["busy"] is False
         catalog = request("/api/presets")["presets"]
         assert {"iuris-ribbon-refined", "iuris-moving-mouth"} <= set(catalog)
-        request("/api/start", {
-            "jobs": [{"audio": str(first), "preset": "iuris-ribbon-refined"},
-                     {"audio": str(second), "preset": "iuris-moving-mouth"}],
-            "output_root": str(media / "mixed-gui"),
-        })
-        deadline = time.monotonic() + 180
-        while time.monotonic() < deadline:
-            state = request("/api/state")
-            snapshots.append(state)
-            if not state["busy"]:
-                break
-            time.sleep(0.05)
-        else:
-            raise AssertionError("GUI queue timeout")
-        assert [j["state"] for j in state["jobs"]] == ["SUCCEEDED", "SUCCEEDED"], state
-        previous_end = 0
-        for index, job in enumerate(state["jobs"], 1):
-            logs = media / "mixed-gui/logs" / f"{index:02d}"
-            child = json.loads((logs / "ordinary-cli/result.json").read_text())
-            assert child["shutdown_verified"]
-            assert (logs / "ordinary-cli/command.json").stat().st_mtime_ns >= previous_end
-            previous_end = (logs / "ordinary-cli/result.json").stat().st_mtime_ns
-            result = json.loads(Path(job["result_json"]).read_text())
-            assert not result_payload_errors(result)
-            assert not result["resolved_performance_config"]["ribbon_finish_lut"]
-            assert result["resolved_performance_config"]["jobs"] == 1
-            movs.append(verify_mov(Path(job["mov"]), args.ffmpeg, args.ffprobe))
-        (evidence / "gui-state.json").write_text(json.dumps(state, indent=2))
+        suggestion = request("/api/output-suggestion")
+        default = Path(suggestion["output_root"])
+        assert default.parent == data_root / "output" and not default.exists()
+        custom = media / "Custom destination Łódź"
+        earlier_files: dict[str, str] = {}
+        for label, destination in (("default", default), ("custom", custom)):
+            request("/api/start", {
+                "jobs": [{"audio": str(first), "preset": "iuris-ribbon-refined"},
+                         {"audio": str(second), "preset": "iuris-moving-mouth"}],
+                "output_root": str(destination),
+            })
+            deadline = time.monotonic() + 180
+            while time.monotonic() < deadline:
+                state = request("/api/state")
+                snapshots.append(state)
+                if not state["busy"]:
+                    break
+                time.sleep(0.05)
+            else:
+                raise AssertionError("GUI queue timeout")
+            assert state["output_root"] == str(destination)
+            assert [j["state"] for j in state["jobs"]] == ["SUCCEEDED", "SUCCEEDED"], state
+            previous_end = 0
+            for index, job in enumerate(state["jobs"], 1):
+                logs = destination / "logs" / f"{index:02d}"
+                child = json.loads((logs / "ordinary-cli/result.json").read_text())
+                assert child["shutdown_verified"]
+                assert (logs / "ordinary-cli/command.json").stat().st_mtime_ns >= previous_end
+                previous_end = (logs / "ordinary-cli/result.json").stat().st_mtime_ns
+                result = json.loads(Path(job["result_json"]).read_text())
+                assert not result_payload_errors(result)
+                assert not result["resolved_performance_config"]["ribbon_finish_lut"]
+                assert result["resolved_performance_config"]["jobs"] == 1
+                movs.append(verify_mov(Path(job["mov"]), args.ffmpeg, args.ffprobe))
+            assert earlier_files == {p: digest(Path(p)) for p in earlier_files}
+            earlier_files.update({
+                str(p): digest(p) for p in destination.rglob("*") if p.is_file()
+            })
+            (evidence / f"gui-state-{label}.json").write_text(json.dumps(state, indent=2))
+        next_suggestion = Path(request("/api/output-suggestion")["output_root"])
+        assert next_suggestion != default and not next_suggestion.exists()
     finally:
         controller.wait(180)
         server.shutdown()
@@ -198,6 +214,8 @@ def main() -> None:
         "distributions": installed, "presets": len(list_presets()), "profiles": len(profiles),
         "schemas": len(schemas), "assets": assets, "publications": movs,
         "inputs_unchanged": True, "sequential_gui_children": True,
+        "default_gui_output": str(default), "custom_gui_output": str(custom),
+        "previous_outputs_unchanged": True, "next_suggestion_is_fresh": True,
         "state_snapshots": len(snapshots), "production_reserve_gib": 10,
     }
     (evidence / "summary.json").write_text(json.dumps(report, indent=2), encoding="utf-8")

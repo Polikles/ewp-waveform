@@ -2,6 +2,12 @@
 
 ## Status and scope
 
+The original runtime/acquisition slice below remains historical context. The
+separately authorized first internal `install`/`check`/`launch` adapter is now
+described in [28 — Windows installer](28-windows-installer.md). It does not
+approve redistribution, native qualification, update/repair/rollback/uninstall,
+or change this acquisition draft into an authenticated release manifest.
+
 This slice makes the application suitable for a separately prepared, non-editable
 wheel environment and records a concrete Windows dependency acquisition draft.
 It does **not** implement install, update, repair, rollback, uninstall, registration,

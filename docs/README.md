@@ -48,6 +48,7 @@ appearance acceptance or retention authority.
 25. `25-wsl-experiment-suite.md` — executable opt-in CPU/GPU suite, probes, pinned build, resource/resume/artifact contracts.
 26. `26-local-gui.md` — loopback browser workflow, sequential production adapter and security/lifecycle decisions.
 27. `27-installed-runtime.md` — installed wheel runtime, trusted launch options and draft Windows x64 dependency/acquisition manifest.
+28. `28-windows-installer.md` — internal first-install/check/launch adapter, ownership, separate user data and readable filenames; native qualification and redistribution gates.
 99. `99-roadmap.md` — deferred work.
 
 Additional:
