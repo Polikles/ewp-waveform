@@ -6,12 +6,14 @@ import os
 import re
 from pathlib import Path
 
+from ewp_waveform.runtime import resource_root
+
 _WINDOWS_DRIVE = re.compile(r"^([A-Za-z]):[\\/](.*)$")
 
 
 def project_root() -> Path:
-    """Return the repo root in a src/ checkout (`…/ewp-waveform`)."""
-    return Path(__file__).resolve().parents[2]
+    """Return built-in data root (repository root in a src checkout)."""
+    return resource_root()
 
 
 def builtin_presets_dir() -> Path:

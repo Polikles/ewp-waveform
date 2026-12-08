@@ -40,8 +40,15 @@ from ewp_waveform.application.portable_experiments_state import (
     save,
     verify,
 )
+from ewp_waveform.runtime import (
+    checkout_root,
+    child_environment,
+    python_module,
+    resource_root,
+)
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = resource_root()
+# Retained checkout adapter location for developer tooling; workers use -m below.
 DRIVER = ROOT / "scripts/render_refined_ribbon.py"
 PRESET = ROOT / "presets/iuris-ribbon-refined-production.toml"
 PERFORMANCE = ROOT / "performance/ribbon-lut.toml"
@@ -49,6 +56,7 @@ CONFIG = ROOT / "examples/production/refined-ribbon.toml"
 PREPARATIONS = Path.home() / ".local/state/ewp-portable-experiments"
 GIB = 1024**3
 SETTINGS_SELECTION_EXIT = 2
+HELPER_MODULE = "ewp_waveform.application.production_render"
 T = TypeVar("T")
 
 
@@ -69,27 +77,12 @@ def _selection_load(action: Callable[[], T]) -> T:  # noqa: UP047 - keep bootstr
         raise SelectionError(str(exc)) from exc
 
 
-def child_environment(media: Path) -> dict[str, str]:
-    """Use current source and private scratch, without activating any environment."""
-    env = {key: value for key, value in os.environ.items() if key != "PYTHONHOME"}
-    env.update(
-        PYTHONPATH=str(ROOT / "src"),
-        PYTHONDONTWRITEBYTECODE="1",
-        TMPDIR=str(media / "tmp"),
-        TMP=str(media / "tmp"),
-        TEMP=str(media / "tmp"),
-    )
-    return env
-
-
 def cli_command(
     python: Path, audio: Path, media: Path, performance: Path, preset: str | Path = PRESET
 ) -> list[str]:
     """Exactly one ordinary full-file render; no --full campaign or clip bounds."""
     return [
-        str(python),
-        "-m",
-        "ewp_waveform",
+        *python_module(python, "ewp_waveform"),
         "render",
         str(audio),
         "--config",
@@ -167,7 +160,7 @@ def job_settings(preset: str, performance: str, media: Path) -> dict[str, Any]:
 
 
 def _config_reference(value: str) -> str:
-    # Child processes run from ROOT; resolve explicit paths relative to the caller.
+    # Children use private scratch CWDs; explicit paths belong to the caller.
     if Path(value).suffix == ".toml" or "/" in value or "\\" in value:
         return str(Path(value).expanduser().absolute())
     return value
@@ -228,7 +221,7 @@ def select_tools(
     elif os.name == "nt":
         from ewp_waveform.ffmpeg.portable_tools import read_lock, verify_install
 
-        tool_lock = ROOT / "src/ewp_waveform/ffmpeg/portable_ffmpeg_lock.json"
+        tool_lock = Path(__file__).resolve().parents[1] / "ffmpeg/portable_ffmpeg_lock.json"
         base = prepared_ffmpeg_root(
             preparations, store / "ffmpeg" / identity(tool_lock)["sha256"], []
         )
@@ -368,7 +361,7 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
                 folder,
                 timeout=timeout,
                 env=env,
-                cwd=ROOT,
+                cwd=media,
                 monitor=monitor,
                 final_monitor=monitor,
             )
@@ -396,7 +389,11 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
         def probe(python: Path, folder: Path, *, optional: bool = False) -> dict[str, Any]:
             if optional:
                 raise ValueError("ordinary CPU production never requests an optional runtime")
-            command([str(python), str(DRIVER), "--_environment"], folder, 120)
+            command(
+                python_module(python, HELPER_MODULE, "--_environment"),
+                folder,
+                120,
+            )
             value: dict[str, Any] = json.loads((folder / "stdout.txt").read_text(encoding="utf-8"))
             return value
 
@@ -410,7 +407,11 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
         candidates = (
             [args.python.expanduser().absolute()]
             if args.python
-            else [ROOT / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")]
+            else [
+                ROOT / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python")
+                if checkout_root() is not None
+                else Path(sys.executable)
+            ]
         )
         python = candidates[0]
         if python.is_file():
@@ -444,8 +445,7 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
             try:
                 command(
                     [
-                        str(python),
-                        str(DRIVER),
+                        *python_module(python, HELPER_MODULE),
                         "--_settings",
                         args.preset_reference,
                         args.performance_reference or "",
@@ -502,7 +502,9 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
         )
         print(f"Output root: {media}\nLogs: {evidence}", flush=True)
         command(render_argv, evidence / "ordinary-cli", args.timeout_seconds)
-        verify_argv = [str(python), str(DRIVER), "--_verify", str(media / "output")]
+        verify_argv = python_module(
+            python, HELPER_MODULE, "--_verify", str(media / "output")
+        )
         if settings:
             verify_argv.append(str(performance))
         try:
@@ -724,3 +726,7 @@ def main(argv: list[str] | None = None, *, observer: Observer | None = None) -> 
     if succeeded == count:
         return 0
     return 6 if succeeded else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

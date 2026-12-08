@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Support non-editable installed runtime entry points from unrelated directories:
+  package built-in resources and runtime verification data, share production
+  module helpers, and allow trusted explicit GUI media-tool selection. Preserve
+  the saved CPU/ProRes ribbon-LUT and sequential mixed-style GUI policies.
+  Add a clean-environment wheel acceptance probe and a draft pinned Windows x64
+  runtime/acquisition manifest. Native Windows qualification and installer
+  install/update/repair/rollback/uninstall remain separate following tasks.
+
 - Clear the GUI's separate connection-loss alert on the first successful state
   poll, restore queue-appropriate controls and retain genuine errors. Preserve
   exact nonempty input/destination path text and output folder whitespace while

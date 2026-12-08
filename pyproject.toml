@@ -28,6 +28,15 @@ dev = [
 [tool.hatch.build.targets.wheel]
 packages = ["src/ewp_waveform"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"presets" = "ewp_waveform/resources/presets"
+"performance" = "ewp_waveform/resources/performance"
+"examples/production" = "ewp_waveform/resources/examples/production"
+"examples/config.example.toml" = "ewp_waveform/resources/examples/config.example.toml"
+"schemas" = "ewp_waveform/resources/schemas"
+"uv.lock" = "ewp_waveform/resources/uv.lock"
+"pyproject.toml" = "ewp_waveform/resources/pyproject.toml"
+
 [tool.ruff]
 target-version = "py312"
 line-length = 100

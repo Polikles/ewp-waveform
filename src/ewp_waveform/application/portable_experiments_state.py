@@ -166,6 +166,12 @@ def outside_git(paths: list[Path], audio: Path | None = None) -> None:
         resolved = path.resolve()
         git_root = next((p for p in (resolved, *resolved.parents) if (p / ".git").exists()), None)
         if git_root is not None:
+            from ewp_waveform.runtime import checkout_root
+
+            # Installed production never needs Git, including to reject a Git
+            # destination. Only developer checkouts may use the ignored-ops exception.
+            if checkout_root() is None or shutil.which("git") is None:
+                raise ValueError(f"generated data must be outside Git: {resolved}")
             # Explicit ignored external ops storage is not product source/media in Git.
             # Fail closed for ordinary/untracked/tracked paths and the product checkout.
             import subprocess

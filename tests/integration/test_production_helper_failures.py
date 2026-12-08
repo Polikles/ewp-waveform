@@ -81,7 +81,9 @@ def test_real_child_storage_fault_stops_dispatch_and_preserves_prior_publication
                 "p.identity = fail\n"
                 "raise SystemExit(p.main(sys.argv[1:]))\n"
             )
-            record = real_run([argv[0], "-c", code, *argv[2:]], folder, **kwargs)
+            record = real_run(
+                [argv[0], "-c", code, *argv[argv.index("-m") + 2 :]], folder, **kwargs
+            )
             assert record["shutdown_verified"] is True
             assert record["returncode"] != 0
             assert "controlled child-side storage failure" in record["stderr"]

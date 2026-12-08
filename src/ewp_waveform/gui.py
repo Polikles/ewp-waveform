@@ -7,13 +7,19 @@ import hmac
 import json
 import secrets
 import socket
+import sys
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-from ewp_waveform.application.local_gui import BusyError, LocalGUIController, browse
+from ewp_waveform.application.local_gui import (
+    BusyError,
+    ExecutionOptions,
+    LocalGUIController,
+    browse,
+)
 
 MAX_REQUEST_BYTES = 16 * 1024
 ASSETS = {
@@ -187,9 +193,25 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument(
+        "--python", type=Path, default=Path(sys.executable),
+        help="trusted existing Python 3.12 executable; no installation attempted",
+    )
+    parser.add_argument("--ffmpeg", type=Path, help="trusted existing absolute FFmpeg path")
+    parser.add_argument("--ffprobe", type=Path, help="trusted existing absolute ffprobe path")
     args = parser.parse_args(argv)
     try:
-        controller = LocalGUIController()
+        if bool(args.ffmpeg) != bool(args.ffprobe):
+            raise ValueError("supply both --ffmpeg and --ffprobe, or neither")
+        for label in ("python", "ffmpeg", "ffprobe"):
+            selected = getattr(args, label)
+            if selected is not None and (not selected.is_absolute() or not selected.is_file()):
+                raise ValueError(f"--{label} must name an existing absolute executable path")
+        controller = LocalGUIController(
+            execution_options=ExecutionOptions(
+                python=args.python, ffmpeg=args.ffmpeg, ffprobe=args.ffprobe,
+            )
+        )
         server = create_server(controller, port=args.port)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
