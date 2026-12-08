@@ -67,12 +67,13 @@
       const state = await api("/api/state");
       connected = true;
       $("connection").textContent = "Connected to the local service. State refreshes every 0.5 seconds.";
+      showError("connection-error", "");
       render(state);
     } catch (error) {
       connected = false;
       controls();
       $("connection").textContent = "Connection lost. The render may still be running; do not start a duplicate. Reopen the URL printed by the terminal.";
-      showError("error", error.message);
+      showError("connection-error", error.message);
     } finally { window.setTimeout(poll, 500); }
   }
   $("render-form").addEventListener("submit", async (event) => {
@@ -82,9 +83,11 @@
     controls();
     showError("error", "");
     try {
+      const paths = ["audio-1", "audio-2", "output-root"].map((id) => $(id).value);
+      if (paths.some((path) => !path.trim())) throw new Error("Enter both audio paths and a fresh output directory.");
       render(await api("/api/start", {
-        jobs: [1, 2].map((i) => ({audio: $(`audio-${i}`).value.trim(), preset: $(`preset-${i}`).value})),
-        output_root: $("output-root").value.trim()
+        jobs: [1, 2].map((i) => ({audio: paths[i - 1], preset: $(`preset-${i}`).value})),
+        output_root: paths[2]
       }));
     } catch (error) { showError("error", error.message); }
     finally { submitting = false; controls(); }
@@ -124,8 +127,8 @@
   $("browse-path").addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); browse($("browse-path").value); } });
   $("browse-up").addEventListener("click", () => browse(parent));
   $("choose-output").addEventListener("click", () => {
-    const name = $("folder-name").value.trim();
-    if (!name || name === "." || name === ".." || /[/\\]/.test(name)) { showError("browse-error", "Enter one new folder name, without path separators."); return; }
+    const name = $("folder-name").value;
+    if (!name.trim() || name === "." || name === ".." || /[/\\]/.test(name)) { showError("browse-error", "Enter one new folder name, without path separators."); return; }
     const separator = directory.includes("\\") ? "\\" : "/";
     $("output-root").value = directory.replace(/[/\\]$/, "") + separator + name;
     $("browser").close();

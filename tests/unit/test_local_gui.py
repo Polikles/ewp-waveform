@@ -42,6 +42,10 @@ def test_real_queue_missing_audio_is_entry_local(tmp_path: Path) -> None:
     assert not state["busy"]
     assert [job["state"] for job in state["jobs"]] == ["FAILED", "FAILED"]
     assert all("input unavailable" in job["error"] for job in state["jobs"])
+    assert all("exists and is readable" in job["error"] for job in state["jobs"])
+    assert all("No local diagnostics were created" in job["error"] for job in state["jobs"])
+    assert all("Traceback" not in job["error"] for job in state["jobs"])
+    assert not (tmp_path / "out/logs/01").exists()
     assert all(not job["mov"] and not job["result_json"] for job in state["jobs"])
     # Known input-local failures do not fence a later fresh-root request.
     controller.start(payload(tmp_path, "retry"))
@@ -277,6 +281,193 @@ def test_missing_publication_fences_following_job(
     assert all(not job["mov"] and not job["result_json"] for job in state["jobs"])
     with pytest.raises(BusyError):
         controller.start(payload(tmp_path, "later"))
+
+
+@pytest.mark.parametrize("error_type", [ValueError, ProcessOwnershipError, TypeError])
+def test_failed_render_summary_retains_full_local_diagnostics(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error_type: type[Exception]
+) -> None:
+    # Controlled diagnostics only: real corrupt-WAV/valid-sibling acceptance
+    # belongs to the integration suite, not this observer unit fixture.
+    traceback = "Traceback (most recent call last):\n" + "child diagnostic detail\n" * 1000
+    full_error = f"command failed (returncode=3); see /untrusted/not-a-log\n{traceback}"
+    retained: dict[Path, bytes] = {}
+    attempted: list[Path] = []
+    blocked = error_type is not ValueError
+
+    def render(args: argparse.Namespace, source: Path, media: Path, evidence: Path) -> None:
+        attempted.append(source)
+        evidence.mkdir(parents=True)
+        if len(attempted) == 1:
+            child = evidence / "ordinary-cli"
+            child.mkdir()
+            for path, content in (
+                (evidence / "failure.json", json.dumps({"status": "FAILED", "error": full_error})),
+                (child / "stderr.txt", traceback),
+                (child / "stdout.txt", "complete child stdout\n" * 1000),
+            ):
+                retained[path] = content.encode("utf-8")
+                path.write_bytes(retained[path])
+            raise error_type(full_error)
+        output = media / "output"
+        output.mkdir(parents=True)
+        mov = output / "controlled-not-a-render.mov"
+        result = output / "controlled-not-a-result.json"
+        mov.write_bytes(b"unit fixture, not media")
+        result.write_text("{}")
+        (evidence / "publication.json").write_text(json.dumps({
+            "status": "SUCCEEDED", "source_unchanged": True,
+            "output": {"path": str(mov)}, "result_json": str(result),
+        }))
+
+    monkeypatch.setattr(production, "_render_one", render)
+    controller = LocalGUIController()
+    controller.start(payload(tmp_path))
+    controller.wait(5)
+    state = controller.snapshot()
+    assert not state["busy"]
+    assert [job["state"] for job in state["jobs"]] == [
+        "FAILED", "NOT_ATTEMPTED" if blocked else "SUCCEEDED",
+    ]
+    assert len(attempted) == (1 if blocked else 2)
+    summary = state["jobs"][0]["error"]
+    assert "Diagnostics: " + str(tmp_path / "out/logs/01/failure.json") in summary
+    assert "inspect diagnostics" in summary
+    assert "Traceback" not in json.dumps(state)
+    assert "child diagnostic detail" not in json.dumps(state)
+    assert "/untrusted/not-a-log" not in json.dumps(state)
+    assert len(summary) < len(str(tmp_path)) + 200
+    assert not state["jobs"][0]["mov"] and not state["jobs"][0]["result_json"]
+    assert all(path.read_bytes() == content for path, content in retained.items())
+    if blocked:
+        assert state["error"] == summary
+        with pytest.raises(BusyError):
+            controller.start(payload(tmp_path, "later"))
+
+
+@pytest.mark.parametrize("fault", ["symlink", "directory", "unreadable", "io_error"])
+def test_diagnostic_lookup_failure_preserves_dispatch_fence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fault: str
+) -> None:
+    attempted: list[Path] = []
+    original_open = Path.open
+
+    def open_path(path: Path, *args: Any, **kwargs: Any) -> Any:
+        if path.name == "failure.json" and args and args[0] == "rb":
+            if fault == "unreadable":
+                raise PermissionError("controlled unreadable diagnostics")
+            if fault == "io_error":
+                raise OSError("controlled evidence I/O failure")
+        return original_open(path, *args, **kwargs)
+
+    def render(args: argparse.Namespace, source: Path, media: Path, evidence: Path) -> None:
+        attempted.append(source)
+        evidence.mkdir(parents=True)
+        diagnostic = evidence / "failure.json"
+        if fault == "symlink":
+            diagnostic.symlink_to(tmp_path / "unowned-diagnostic")
+        elif fault == "directory":
+            diagnostic.mkdir()
+        else:
+            diagnostic.write_text('{"status":"FAILED","error":"controlled failure"}')
+        raise ValueError("controlled input failure")
+
+    monkeypatch.setattr(Path, "open", open_path)
+    monkeypatch.setattr(production, "_render_one", render)
+    controller = LocalGUIController()
+    controller.start(payload(tmp_path))
+    controller.wait(5)
+    state = controller.snapshot()
+    assert not state["busy"] and len(attempted) == 1
+    assert [job["state"] for job in state["jobs"]] == ["FAILED", "NOT_ATTEMPTED"]
+    assert all(not job["mov"] and not job["result_json"] for job in state["jobs"])
+    with pytest.raises(BusyError):
+        controller.start(payload(tmp_path, "later"))
+
+
+def test_missing_failure_receipt_does_not_unfence_global_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    attempted: list[Path] = []
+
+    def render(args: argparse.Namespace, source: Path, media: Path, evidence: Path) -> None:
+        attempted.append(source)
+        evidence.mkdir(parents=True)
+        (evidence / "child-stderr.txt").write_text("retained child diagnostic")
+        raise ProcessOwnershipError("controlled failure without a receipt")
+
+    monkeypatch.setattr(production, "_render_one", render)
+    controller = LocalGUIController()
+    controller.start(payload(tmp_path))
+    controller.wait(5)
+    state = controller.snapshot()
+    assert not state["busy"] and len(attempted) == 1
+    assert [job["state"] for job in state["jobs"]] == ["FAILED", "NOT_ATTEMPTED"]
+    assert state["jobs"][0]["error"].endswith(f"Diagnostics: {tmp_path / 'out/logs/01'}")
+    assert "failure.json" not in state["jobs"][0]["error"]
+    assert state["error"] == state["jobs"][0]["error"]
+    with pytest.raises(BusyError):
+        controller.start(payload(tmp_path, "later"))
+
+
+def test_exact_whitespace_paths_reach_production_unchanged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    request = payload(tmp_path)
+    sources = [
+        str(tmp_path / " audio directory " / " first.wav "),
+        str(tmp_path / " second directory " / " second.mp3 "),
+    ]
+    for job, source in zip(request["jobs"], sources, strict=True):
+        job["audio"] = source
+    destination = str(tmp_path / " output parent " / " destination ")
+    request["output_root"] = destination
+    received: list[str] = []
+
+    def main(argv: list[str], *, observer: production.Observer | None = None) -> int:
+        received.extend(argv)
+        assert observer is not None
+        root = Path(destination)
+        for index in (1, 2):
+            observer(production.JobEvent(
+                index, "FAILED", root / "tracks" / f"{index:02d}",
+                root / "logs" / f"{index:02d}", "input unavailable: controlled refusal",
+            ))
+        return 2
+
+    monkeypatch.setattr(production, "main", main)
+    controller = LocalGUIController()
+    accepted = controller.start(request)
+    controller.wait(5)
+    assert [job["audio"] for job in accepted["jobs"]] == sources
+    assert accepted["output_root"] == destination
+    assert [
+        received[index + 1] for index, value in enumerate(received) if value == "--job"
+    ] == sources
+    assert received[received.index("--output-root") + 1] == destination
+    state = controller.snapshot()
+    assert not state["busy"]
+    assert [job["state"] for job in state["jobs"]] == ["FAILED", "FAILED"]
+    assert [job["audio"] for job in state["jobs"]] == sources
+    assert state["output_root"] == destination
+    assert not Path(destination).exists()
+
+
+@pytest.mark.parametrize("field", ["audio", "output_root"])
+@pytest.mark.parametrize("value", ["   ", "\t\n"])
+def test_whitespace_only_paths_are_refused_without_repair(
+    tmp_path: Path, field: str, value: str
+) -> None:
+    request = payload(tmp_path)
+    if field == "audio":
+        request["jobs"][0][field] = value
+    else:
+        request[field] = value
+    controller = LocalGUIController()
+    with pytest.raises(ValueError, match=f"{field} must be an absolute path"):
+        controller.start(request)
+    assert not controller.snapshot()["busy"]
+    assert not (tmp_path / "out").exists()
 
 
 def test_trusted_options_cannot_override_paths_or_reserve() -> None:

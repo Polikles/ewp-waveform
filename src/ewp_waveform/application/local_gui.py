@@ -7,6 +7,7 @@ There is no cancellation or force-shutdown API.
 from __future__ import annotations
 
 import json
+import stat
 import sys
 import threading
 from dataclasses import asdict, dataclass
@@ -198,9 +199,54 @@ class LocalGUIController:
         with self._lock:
             self._closing = True
 
+    def _failure_message(self, event: production.JobEvent) -> str:
+        """Present a short remedy, not child stderr or a traceback, in snapshots."""
+        if event.state == "NOT_ATTEMPTED":
+            message = "Not attempted; resolve the queue failure before starting another queue."
+        elif event.queue_blocked:
+            message = "Render stopped; inspect diagnostics before restarting the server."
+        elif event.error.startswith("input unavailable:"):
+            message = "input unavailable; check that the selected audio exists and is readable."
+        else:
+            message = (
+                "Render failed; check the selected audio and preset, then inspect diagnostics."
+            )
+
+        # Production retains failure.json (including the child diagnostic tail)
+        # and complete command stdout.txt/stderr.txt. Never parse an arbitrary
+        # 'see PATH' in exception prose or rewrite/truncate those retained files.
+        evidence = Path(self._output_root) / "logs" / f"{event.index:02d}"
+        if event.evidence != evidence:
+            raise ValueError("production diagnostics outside owned log directory")
+        _no_symlink_components(evidence)
+        try:
+            mode = evidence.stat().st_mode
+        except FileNotFoundError:
+            # Missing input and admission refusals can precede log creation.
+            return f"{message} No local diagnostics were created."
+        if not stat.S_ISDIR(mode):
+            raise ValueError("production diagnostics path is not a directory")
+        diagnostic = evidence / "failure.json"
+        _no_symlink_components(diagnostic)
+        try:
+            mode = diagnostic.stat().st_mode
+        except FileNotFoundError:
+            # A global failure may retain child logs without a failure receipt.
+            # Its queue_blocked flag remains authoritative; this is no recovery.
+            diagnostic = evidence
+        else:
+            if not stat.S_ISREG(mode):
+                raise ValueError("production failure diagnostic is not a regular file")
+            # Do not advertise an unreadable file or swallow evidence I/O errors:
+            # observer failures must retain production's global dispatch fence.
+            with diagnostic.open("rb") as stream:
+                stream.read(1)
+        return f"{message} Diagnostics: {diagnostic}"
+
     def _observe(self, event: production.JobEvent) -> None:
         with self._lock:
             job = self._jobs[event.index - 1]
+            error = self._failure_message(event) if event.error else ""
             if event.state == "SUCCEEDED":
                 # _render_one has returned, including immutable-source checks,
                 # publication readback and final storage checks. Never expose a
@@ -221,12 +267,13 @@ class LocalGUIController:
                         raise ValueError("published artifact unavailable")
                 job.mov, job.result_json = str(mov), str(result)
             job.state = event.state
-            job.error = event.error
+            job.error = error
             if event.queue_blocked:
                 self._fenced = True
-                self._error = (
-                    event.error or "queue supervision failed; restart server after inspection"
-                )
+                if not self._error:
+                    self._error = (
+                        error or "queue supervision failed; restart server after inspection"
+                    )
 
     def _run(self) -> None:
         try:
@@ -253,7 +300,9 @@ class LocalGUIController:
         except BaseException as exc:
             with self._lock:
                 self._fenced = True
-                self._error = f"queue supervision failed; inspect logs before restarting: {exc}"
+                self._error = self._error or (
+                    f"queue supervision failed; inspect logs before restarting: {exc}"
+                )
         finally:
             with self._lock:
                 for job in self._jobs:

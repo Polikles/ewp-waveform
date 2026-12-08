@@ -23,11 +23,19 @@ roots inside Git are refused. No files are uploaded to the browser or a remote
 service, mixed, edited or modified. Inputs may share names or refer to the same
 source with different presets. Input durations need not match.
 
+Nonempty path text is passed unchanged to host validation, not trimmed. Spaces
+inside paths and leading/trailing whitespace in filesystem components are
+preserved wherever the host supports them, including new output folder names.
+Whitespace-only fields are empty. Whitespace before an absolute root is not
+silently repaired into a different path; existing absolute-path validation applies.
+
 The queue shows QUEUED, RUNNING, SUCCEEDED, FAILED and NOT_ATTEMPTED states. A
 success displays its validated transparent ProRes 4444 MOV and schema-valid result
 JSON paths as selectable text. Open these paths in the local filesystem/NLE;
 the service intentionally has no arbitrary-file download endpoint. A failed
-entry displays its error, including the relevant local log path when available.
+entry displays a short actionable error and the relevant local log path when
+available, not the child-process traceback. Full child stdout/stderr and the
+production failure details remain in the retained per-entry logs.
 The output root contains independent `tracks/01/output`, `tracks/02/output` and
 `logs/01`, `logs/02` trees. Published siblings are never retried or rewritten.
 
@@ -55,6 +63,9 @@ The output root contains independent `tracks/01/output`, `tracks/02/output` and
   state every 0.5 seconds; there is no invented percent-complete estimate. One
   server accepts at most one active two-entry queue, including concurrent tabs.
   Form controls are disabled during the queue and after loss of service.
+  The first successful state poll clears the separate connection-loss alert and
+  restores controls according to the current queue state. Queue/job errors and
+  form validation errors are separate and are not cleared by reconnection.
 - Reference interaction is EwP Transcripts at
   `fb7b9a5e311ba5c47c9ed536f00aa3fa9374c899`: file-oriented selection, an active-job
   panel and explicit status/error presentation. Waveform has its own code,
@@ -94,6 +105,15 @@ normal saved `--audio` launcher and explicit pairs remain separately covered by
 the existing real CLI integration tests. `make check` and `make test-integration`
 remain required gates; browser-driven acceptance and screenshots are retained
 outside Git with exact candidate identities and independent review.
+
+The focused `tests/unit/test_local_gui_web.py` checks execute the shipped
+JavaScript with controlled DOM/HTTP boundaries using Node.js when available
+(otherwise explicitly skipped). They cover first-poll reconnection while idle
+and busy, preserved job/validation errors, exact submitted/picked path text and
+whitespace-only refusals. This harness is not a live-browser acceptance check.
+The GUI integration test covers corrupt-first and corrupt-second synthetic WAVs,
+valid sibling completion, retained traceback diagnostics, and real paths with
+leading/trailing whitespace in directory components.
 
 These short Linux CPU checks establish local workflow correctness, not full-media
 throughput, new appearance/style acceptance, Windows shell/packaging acceptance,

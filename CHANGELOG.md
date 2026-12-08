@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Clear the GUI's separate connection-loss alert on the first successful state
+  poll, restore queue-appropriate controls and retain genuine errors. Preserve
+  exact nonempty input/destination path text and output folder whitespace while
+  rejecting whitespace-only fields. Show concise actionable render failures with
+  retained local log paths instead of child tracebacks; keep full diagnostics on
+  disk and continue the valid sibling after a corrupt WAV.
+
 - Add a loopback-only local browser interface for two WAV/MP3 files, independent
   existing visual presets and a fresh destination. A background application
   controller reuses the established sequential CPU production queue; polling
