@@ -273,6 +273,11 @@ try {
             Copy-Item -LiteralPath $ManagerPath -Destination (Join-Path $Candidate 'control\manager.py')
             Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $Candidate 'control\Install-Waveform.ps1')
             Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $Root 'launch.ps1')
+            # Admit the actual copied controls before executing them. A source
+            # digest checked before Copy-Item does not verify its destination.
+            Assert-Hash (Join-Path $Candidate 'control\manager.py') $Auth.manager_sha256
+            Assert-Hash (Join-Path $Candidate 'control\Install-Waveform.ps1') $Auth.bootstrap_sha256
+            Assert-Hash (Join-Path $Root 'launch.ps1') $Auth.bootstrap_sha256
             Write-NewJson (Join-Path $Root 'owner.json') @{
                 kind=$Magic; root=$Root; data_root=$DataRoot; owner_sid=$Sid;
                 installation_id=[Guid]::NewGuid().ToString(); candidate=$CandidateId

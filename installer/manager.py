@@ -222,10 +222,12 @@ def unzip(archive: Path, destination: Path, *, extract: bool = True) -> list[str
         validate_members(entries)
         # ZipFile also checks local-vs-central names and overlapping entries when
         # opening a member. Do that for every member before extraction starts.
-        for member in members:
-            if not member.is_dir():
+        try:
+            for member in members:
                 with source.open(member):
                     pass
+        except zipfile.BadZipFile as exc:
+            raise InstallError("Invalid archive local header/name") from exc
         if extract and any(
             len(str(destination.joinpath(*member_path(e[0]))).encode("utf-16-le")) // 2
             > MAX_PATH_UNITS

@@ -8,6 +8,9 @@ non-editable Waveform wheel, the exact selected FFmpeg/ffprobe pair and the
 existing system browser. It does not implement update, repair, rollback,
 uninstall, registry registration, shortcuts, an EXE/MSI, or public distribution.
 An already active installation is not an invitation to replace or repair it.
+The implemented command and authorization interface is in
+[`installer/README.md`](../installer/README.md). Setup accepts explicitly acquired
+local payloads only; this slice deliberately contains no network downloader.
 
 The dependency acquisition draft in `installer/windows-runtime-manifest.json`
 remains an inventory, not publisher authentication or redistribution approval.

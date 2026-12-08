@@ -10,6 +10,7 @@ actual OS and does not confer native Windows qualification.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import importlib
 import importlib.metadata
@@ -25,7 +26,7 @@ import time
 import wave
 from pathlib import Path
 from typing import Any
-from urllib.request import Request, urlopen
+from urllib.request import ProxyHandler, Request, build_opener
 
 
 def _hash(path: Path) -> str:
@@ -190,6 +191,9 @@ def smoke(selection: dict[str, Any], work: Path) -> dict[str, Any]:
             max_growth_gib=0.25,
         )
     )
+    # Never disclose the local token to an environment/system-configured proxy.
+    # A dedicated opener also avoids urllib's mutable process-global opener.
+    opener = build_opener(ProxyHandler({}))
     server = create_server(controller, port=0)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -202,7 +206,7 @@ def smoke(selection: dict[str, Any], work: Path) -> dict[str, Any]:
             data=json.dumps(payload).encode() if payload else None,
             headers={"X-Waveform-Token": server.token, "Content-Type": "application/json"},
         )
-        with urlopen(req, timeout=5) as response:
+        with opener.open(req, timeout=5) as response:
             value: dict[str, Any] = json.loads(response.read())
             return value
 
@@ -330,7 +334,22 @@ def smoke(selection: dict[str, Any], work: Path) -> dict[str, Any]:
         controller.wait()
         server.shutdown()
         server.server_close()
-        thread.join(10)
+        thread.join()
+
+
+def report(selection_path: Path, smoke_root: Path | None = None) -> dict[str, Any]:
+    """Keep verifier stdout exclusively machine-readable, including worker output.
+
+    The redirect encloses smoke's complete worker/server shutdown and joins, so
+    no progress-printing worker can outlive it and contaminate the JSON report.
+    Errors propagate after restoring stdout; main emits one failure document.
+    """
+    with contextlib.redirect_stdout(sys.stderr):
+        selection = json.loads(selection_path.read_text(encoding="utf-8-sig"))
+        payload = verify(selection)
+        if smoke_root is not None:
+            payload["smoke"] = smoke(selection, smoke_root)
+        return payload
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -339,11 +358,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--smoke-root", type=Path)
     args = parser.parse_args(argv)
     try:
-        selection = json.loads(args.selection.read_text(encoding="utf-8-sig"))
-        report = verify(selection)
-        if args.smoke_root is not None:
-            report["smoke"] = smoke(selection, args.smoke_root)
-        print(json.dumps(report, indent=2))
+        payload = report(args.selection, args.smoke_root)
+        print(json.dumps(payload, indent=2))
         return 0
     except (OSError, ValueError, KeyError, ImportError, subprocess.SubprocessError) as exc:
         print(json.dumps({"ok": False, "error": str(exc), "actual_os": platform.platform()}))

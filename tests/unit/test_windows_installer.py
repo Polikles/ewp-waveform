@@ -248,6 +248,41 @@ def test_final_path_limit_precedes_extraction(tmp_path: Path) -> None:
     assert not target.exists()
 
 
+@pytest.mark.parametrize("local_name", [b"../x/", b"else/"])
+def test_directory_local_header_checked_before_any_write(
+    tmp_path: Path, local_name: bytes,
+) -> None:
+    archive = tmp_path / "directory-header.zip"
+    with zipfile.ZipFile(archive, "w") as source:
+        source.writestr("before.txt", b"must not be extracted")
+        source.writestr("safe/", b"")
+        source.writestr("safe/file.txt", b"must not be extracted either")
+    with zipfile.ZipFile(archive) as source:
+        offset = source.getinfo("safe/").header_offset + 30
+    contents = archive.read_bytes()
+    assert contents[offset:offset + 5] == b"safe/"
+    archive.write_bytes(contents[:offset] + local_name + contents[offset + 5:])
+    target = tmp_path / "output"
+    with pytest.raises(manager.InstallError, match="local header"):
+        manager.unzip(archive, target)
+    assert not target.exists()
+    assert not (tmp_path / "x").exists()
+
+
+def test_bootstrap_rehashes_copied_controls_before_private_python_execution() -> None:
+    # Static ordering only: native PowerShell/NTFS behavior remains a Windows gate.
+    source = (ROOT / "installer/Install-Waveform.ps1").read_text(encoding="utf-8")
+    copied = source.index("Copy-Item -LiteralPath $ManagerPath")
+    invoked = source.index("& $Python -I -B", copied)
+    for path, digest in (
+        ("Join-Path $Candidate 'control\\manager.py'", "$Auth.manager_sha256"),
+        ("Join-Path $Candidate 'control\\Install-Waveform.ps1'", "$Auth.bootstrap_sha256"),
+        ("Join-Path $Root 'launch.ps1'", "$Auth.bootstrap_sha256"),
+    ):
+        admitted = source.index(f"Assert-Hash ({path}) {digest}", copied)
+        assert copied < admitted < invoked
+
+
 def test_roots_refuse_overlap_case_alias_checkout_and_symlinks(tmp_path: Path) -> None:
     for root, data in (
         (tmp_path / "app", tmp_path / "APP"),

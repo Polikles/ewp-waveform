@@ -21,7 +21,7 @@ import wave
 from array import array
 from pathlib import Path
 from typing import Any
-from urllib.request import Request, urlopen
+from urllib.request import ProxyHandler, Request, build_opener
 
 
 def digest(path: Path) -> str:
@@ -145,12 +145,13 @@ def main() -> None:
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     base = f"http://127.0.0.1:{server.server_port}"
+    loopback = build_opener(ProxyHandler({}))
 
     def request(path: str, payload: dict[str, Any] | None = None) -> Any:
         req = Request(base + path, headers={
             "X-Waveform-Token": server.token, "Content-Type": "application/json",
         }, data=None if payload is None else json.dumps(payload).encode())
-        with urlopen(req, timeout=5) as response:
+        with loopback.open(req, timeout=5) as response:
             data = response.read()
             return json.loads(data) if path.startswith("/api/") else data
 
