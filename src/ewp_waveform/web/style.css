@@ -1,0 +1,53 @@
+:root { color-scheme: dark; font-family: system-ui, sans-serif; color: #e5eef0; background: #10191e; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 1160px; margin: auto; padding: 32px 28px; }
+header { display: flex; align-items: center; gap: 18px; margin-bottom: 30px; }
+h1 { margin: 0; font-size: 28px; letter-spacing: -.5px; }
+h2 { font-size: 19px; margin: 0 0 14px; }
+header p { margin: 6px 0 0; color: #a9bdc6; }
+.mark { color: #c7e6ec; font-size: 44px; }
+.local { margin-left: auto; border: 1px solid #43545e; border-radius: 20px; padding: 7px 12px; font-size: 11px; letter-spacing: 1px; color: #c7e6ec; white-space: nowrap; }
+.panel { background: #1a272e; border: 1px solid #35454e; border-radius: 12px; padding: 24px; margin-bottom: 22px; }
+.muted, .hint, footer { color: #afbec6; }
+.muted { line-height: 1.6; margin-bottom: 24px; }
+.hint, footer { font-size: 12px; line-height: 1.6; }
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.file-row { display: flex; gap: 14px; align-items: center; margin: 20px 0; }
+.number { font-size: 14px; color: #a6bdc9; margin-top: 20px; }
+.source { flex: 1; min-width: 0; }
+.preset { width: 250px; }
+label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+input, select, button { font: inherit; border: 1px solid #53656e; border-radius: 6px; background: #111d24; color: #e5eef0; padding: 10px 12px; min-height: 42px; }
+input, select { width: 100%; font-size: 14px; }
+.input-group { display: flex; gap: 8px; }
+.input-group input { min-width: 0; flex: 1; }
+button { cursor: pointer; font-size: 13px; background: #293d47; white-space: nowrap; }
+button:hover { background: #38525e; }
+button:disabled, fieldset:disabled { opacity: .6; cursor: default; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #c7e6ec; outline-offset: 3px; }
+.primary { color: #10232b; background: #c7e6ec; font-weight: 700; border-color: #c7e6ec; margin-right: 12px; }
+.primary:hover { background: #def2f6; }
+.destination { margin: 24px 0; }
+.section-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+#summary { font-size: 13px; color: #c7e6ec; }
+.active { border-left: 3px solid #6e7ba7; padding: 8px 12px; font-size: 14px; background: #152128; }
+.job { border-top: 1px solid #3c4d56; padding: 18px 0 8px; }
+.job-title { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.job-title strong { overflow-wrap: anywhere; }
+.state { font-size: 11px; border: 1px solid #53656e; border-radius: 20px; padding: 4px 10px; height: fit-content; white-space: nowrap; }
+.state[data-state="SUCCEEDED"] { color: #b6e3c3; border-color: #649875; }
+.state[data-state="FAILED"] { color: #ffd2cc; border-color: #cc8275; }
+.state[data-state="RUNNING"] { color: #c7e6ec; border-color: #c7e6ec; }
+.path { display: block; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 12px; color: #c7e6ec; user-select: all; }
+.path-label { font-size: 11px; color: #afbec6; }
+.error { white-space: pre-wrap; overflow-wrap: anywhere; background: #39282a; border-left: 3px solid #d99084; padding: 12px; color: #ffdbd5; font-size: 13px; line-height: 1.5; max-height: 240px; overflow: auto; }
+#connection { font-size: 12px; color: #afbec6; margin-bottom: 0; }
+footer { max-width: 900px; }
+dialog { color: #e5eef0; background: #1a272e; border: 1px solid #53656e; border-radius: 12px; width: min(840px, 94vw); max-height: 85vh; padding: 24px; }
+dialog::backdrop { background: #000a; }
+.close { float: right; }
+.entries { max-height: 38vh; overflow-y: auto; margin: 18px 0; }
+.entries button { display: block; text-align: left; width: 100%; border: 0; border-radius: 0; border-bottom: 1px solid #40535e; overflow-wrap: anywhere; white-space: normal; }
+#folder-name { margin-bottom: 14px; }
+@media (max-width: 740px) { main { padding: 20px 12px; } .panel { padding: 18px; } .file-row { flex-wrap: wrap; } .source { flex-basis: 80%; } .preset { width: 100%; margin-left: 28px; } .local { display: none; } .section-heading { display: block; } }

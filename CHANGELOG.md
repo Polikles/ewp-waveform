@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Add a loopback-only local browser interface for two WAV/MP3 files, independent
+  existing visual presets and a fresh destination. A background application
+  controller reuses the established sequential CPU production queue; polling
+  shows per-entry states, readable failures and validated MOV/result JSON paths.
+  Preserve explicit-job non-LUT and saved `--audio` CPU/ribbon-lut behavior.
+  No renderer, visual preset, Windows package, GPU promotion or public release.
+
 - Preserve failure scope across production settings/readback subprocesses. Only
   explicitly certified missing/malformed/unsupported configuration selections
   remain entry-local; child-side storage errors and unclassified helper failures

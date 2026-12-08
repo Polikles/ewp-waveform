@@ -15,6 +15,7 @@ import shutil
 import sys
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, TypeVar
@@ -561,7 +562,32 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
         raise
 
 
-def main(argv: list[str] | None = None) -> int:
+@dataclass(frozen=True)
+class JobEvent:
+    """One-based queue transition; success follows all publication/final checks."""
+
+    index: int
+    state: str
+    media: Path
+    evidence: Path
+    error: str = ""
+    queue_blocked: bool = False
+
+
+Observer = Callable[[JobEvent], None]
+
+
+def _notify(observer: Observer | None, event: JobEvent) -> None:
+    if observer is not None:
+        try:
+            observer(event)
+        except Exception as exc:
+            # A broken observer must never turn uncertain supervision/readback
+            # into permission to dispatch another job.
+            raise MonitorFailureError(f"queue observer failed: {exc}") from exc
+
+
+def main(argv: list[str] | None = None, *, observer: Observer | None = None) -> int:
     args_list = list(sys.argv[1:] if argv is None else argv)
     if args_list == ["--_environment"]:
         print(json.dumps(environment_details(ROOT)))
@@ -599,6 +625,9 @@ def main(argv: list[str] | None = None) -> int:
         else [(audio, None) for audio in args.audio]
     )
     count = len(jobs)
+    identifier = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:12]
+    output_root = args.output_root or Path.home() / "Videos/ewp-waveform" / identifier
+    evidence_root = args.evidence_root or output_root / "logs"
     try:
         if args.performance and not args.job:
             raise ValueError("--performance requires --job; --audio keeps its saved CPU/LUT policy")
@@ -608,10 +637,8 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError(f"--{name.replace('_', '-')} must be finite and positive")
         if bool(args.ffmpeg) != bool(args.ffprobe):
             raise ValueError("supply both --ffmpeg and --ffprobe, or neither")
-        identifier = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:12]
-        output_root = args.output_root or Path.home() / "Videos/ewp-waveform" / identifier
         output_root = output_root.expanduser().resolve()
-        evidence_root = (args.evidence_root or output_root / "logs").expanduser().resolve()
+        evidence_root = evidence_root.expanduser().resolve()
         if output_root.exists() or evidence_root.exists():
             raise FileExistsError(
                 "output/evidence root already exists; use NEW paths; never overwrite"
@@ -627,36 +654,68 @@ def main(argv: list[str] | None = None) -> int:
             evidence_root.mkdir(parents=True, exist_ok=False)
     except (OSError, ValueError, RuntimeError) as exc:
         print(f"REFUSED/FAILED: {exc}", file=sys.stderr)
+        for index in range(1, count + 1):
+            media, evidence = output_root, evidence_root
+            if count > 1:
+                media = output_root / "tracks" / f"{index:02d}"
+                evidence = evidence_root / f"{index:02d}"
+            # Admission has not spawned a child. Unlike a global run failure,
+            # this refusal does not establish uncertain process supervision.
+            _notify(observer, JobEvent(index, "NOT_ATTEMPTED", media, evidence, str(exc)))
         return 2
 
     succeeded = 0
     failed = 0
-    for index, (source, preset) in enumerate(jobs, 1):
-        # Keep _render_one's four-argument interface and isolate each job's selection.
-        job_args = argparse.Namespace(**vars(args))
-        job_args.job_preset = preset
-        job_args.preset_reference = _config_reference(preset) if preset is not None else None
-        job_args.performance_reference = (
-            _config_reference(args.performance) if args.performance else None
-        )
-        media, evidence = output_root, evidence_root
-        if count > 1:
-            slot = f"{index:02d}"
-            media, evidence = tracks / slot, evidence_root / slot
-            print(
-                f"Input {index}/{count}: {source}" + (f" [preset: {preset}]" if preset else ""),
-                flush=True,
+    attempted = 0
+    stop_error = "queue stopped before dispatch"
+    try:
+        for index, (source, preset) in enumerate(jobs, 1):
+            # Keep _render_one's four-argument interface and isolate each selection.
+            job_args = argparse.Namespace(**vars(args))
+            job_args.job_preset = preset
+            job_args.preset_reference = _config_reference(preset) if preset is not None else None
+            job_args.performance_reference = (
+                _config_reference(args.performance) if args.performance else None
             )
-        try:
-            _render_one(job_args, source, media, evidence)
-        except (OSError, ValueError, RuntimeError) as exc:
-            failed += 1
-            context = f"{source}: " if count > 1 else ""
-            print(f"REFUSED/FAILED: {context}{exc}", file=sys.stderr)
-            if _blocks_queue(exc):
-                break
-        else:
-            succeeded += 1
+            media, evidence = output_root, evidence_root
+            if count > 1:
+                slot = f"{index:02d}"
+                media, evidence = tracks / slot, evidence_root / slot
+                print(
+                    f"Input {index}/{count}: {source}" + (f" [preset: {preset}]" if preset else ""),
+                    flush=True,
+                )
+            attempted = index
+            try:
+                _notify(observer, JobEvent(index, "RUNNING", media, evidence))
+                _render_one(job_args, source, media, evidence)
+                _notify(observer, JobEvent(index, "SUCCEEDED", media, evidence))
+            except (OSError, ValueError, RuntimeError) as exc:
+                failed += 1
+                stop_error = str(exc)
+                _notify(
+                    observer,
+                    JobEvent(index, "FAILED", media, evidence, str(exc), _blocks_queue(exc)),
+                )
+                context = f"{source}: " if count > 1 else ""
+                print(f"REFUSED/FAILED: {context}{exc}", file=sys.stderr)
+                if _blocks_queue(exc):
+                    break
+            except BaseException as exc:
+                stop_error = f"unexpected queue failure: {exc}"
+                _notify(observer, JobEvent(index, "FAILED", media, evidence, stop_error, True))
+                raise
+            else:
+                succeeded += 1
+    finally:
+        for index in range(attempted + 1, count + 1):
+            media, evidence = output_root, evidence_root
+            if count > 1:
+                media, evidence = tracks / f"{index:02d}", evidence_root / f"{index:02d}"
+            _notify(
+                observer,
+                JobEvent(index, "NOT_ATTEMPTED", media, evidence, stop_error, True),
+            )
     if count > 1:
         print(
             f"Batch: {succeeded} succeeded, {failed} failed, "

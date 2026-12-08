@@ -18,6 +18,38 @@ It reads WAV/MP3 (source files are never modified) and writes transparent wavefo
 
 Compose those assets later in DaVinci Resolve or another NLE. This tool does not edit audio, transcribe, or assemble the final podcast video.
 
+## Local browser render workflow (Linux checkout)
+
+From the checkout, using the existing prepared Python 3.12 environment:
+
+```bash
+.venv/bin/python -m ewp_waveform.gui
+```
+
+The service binds only to `127.0.0.1`. Open the complete terminal URL, including
+its session-token fragment. `--no-browser` disables automatic opening;
+`--port 8766` selects another loopback port. In the interface:
+
+1. Browse to two local WAV/MP3 files (or paste absolute paths).
+2. Choose an existing built-in visual preset independently for each entry.
+3. Choose an existing parent and a NEW output folder name, or paste a fresh
+   absolute directory path. Do not select an existing output tree.
+4. Start the sequential CPU render. Watch each entry's queued/running/final state.
+   Successful entries expose their validated transparent ProRes 4444 MOV and
+   schema-valid result JSON paths; failures show readable diagnostics.
+5. Keep the terminal service running until completion. Browser close/reload is
+   safe and does not cancel the queue; reopen the same URL to see its state.
+   This first slice has no cancellation, persistent history or automatic retries.
+
+This adapts the explicit `--job AUDIO PRESET` production queue below, not the
+saved `--audio` ribbon-lut shortcut. Entries default to serial CPU/non-LUT with
+unchanged preset appearance. Recoverable input failures preserve successful
+siblings. Global resource/supervision/evidence/storage failures fence dispatch.
+Each run needs a fresh root; logs remain in its `logs/01`, `logs/02` directories.
+Read the [technical decisions and limitations](../docs/26-local-gui.md).
+Native Windows GUI packaging/acceptance, final branding, GPU work and public
+release remain separate milestones.
+
 ## Recommended saved refined-ribbon production path
 
 For stationary refined ribbon, mapping7 / filled-ribbon-v2 with the saved production

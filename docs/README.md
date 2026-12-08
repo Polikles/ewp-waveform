@@ -46,6 +46,7 @@ appearance acceptance or retention authority.
 23. `23-visual-development-and-retention.md` — visual evolution, complete acceptance assets, alpha verification and retention.
 24. `24-experiments.md` — opt-in exact/approximation experiments, frozen factors, bounded recovery and target recipes.
 25. `25-wsl-experiment-suite.md` — executable opt-in CPU/GPU suite, probes, pinned build, resource/resume/artifact contracts.
+26. `26-local-gui.md` — loopback browser workflow, sequential production adapter and security/lifecycle decisions.
 99. `99-roadmap.md` — deferred work.
 
 Additional:

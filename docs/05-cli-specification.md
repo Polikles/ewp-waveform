@@ -163,7 +163,8 @@ Each `--job` takes exactly two tokens, in order: one source file and one existin
 preset name or saved TOML path. Repeat pairs for an ordered in-process sequential
 queue; duplicate inputs and different styles on the same input are valid.
 Relative preset/profile TOML paths resolve from the caller's working directory.
-There is no manifest, inheritance, parallel scheduler, GUI or new renderer.
+There is no manifest, inheritance, parallel scheduler or new renderer. The separate
+[local GUI](26-local-gui.md) adapts this same explicit-job execution path.
 
 `--audio` retains its existing saved production refined-ribbon appearance and
 serial CPU/ProRes4444 `ribbon-lut` policy. Explicit jobs instead default to serial

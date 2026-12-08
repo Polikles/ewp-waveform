@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EwP Waveform — local render</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header><span class="mark" aria-hidden="true">▥</span><div><h1>EwP Waveform</h1><p>Local audio → transparent waveform assets</p></div><span class="local">LOOPBACK · CPU</span></header>
+    <section class="panel" aria-labelledby="setup-title">
+      <h2 id="setup-title">Prepare two renders</h2>
+      <p class="muted">Choose a local WAV or MP3 and a saved style for each entry. Files render one at a time; audio is never uploaded or modified.</p>
+      <form id="render-form">
+        <fieldset id="settings" disabled>
+          <div class="file-row">
+            <span class="number">01</span><div class="source"><label for="audio-1">First audio file</label><div class="input-group"><input id="audio-1" required placeholder="Absolute path to audio" autocomplete="off"><button type="button" data-browse="audio-1">Browse…</button></div></div><div class="preset"><label for="preset-1">Saved preset</label><select id="preset-1" required></select></div>
+          </div>
+          <div class="file-row">
+            <span class="number">02</span><div class="source"><label for="audio-2">Second audio file</label><div class="input-group"><input id="audio-2" required placeholder="Absolute path to audio" autocomplete="off"><button type="button" data-browse="audio-2">Browse…</button></div></div><div class="preset"><label for="preset-2">Saved preset</label><select id="preset-2" required></select></div>
+          </div>
+          <div class="destination"><label for="output-root">Fresh output directory</label><div class="input-group"><input id="output-root" required placeholder="New absolute directory path (must not exist)" autocomplete="off"><button type="button" data-browse="output-root">Choose parent…</button></div><p class="hint">Choose a parent and a new folder name, or type the complete new path. Existing destinations are refused.</p></div>
+          <button id="start" class="primary" type="submit">Start sequential CPU render</button>
+          <span class="hint">ProRes 4444 MOV + result JSON · no visual overrides</span>
+        </fieldset>
+      </form>
+      <p id="connection" role="status">Connecting to the local service…</p>
+      <p id="error" class="error" role="alert" hidden></p>
+    </section>
+    <section class="panel" aria-labelledby="queue-title">
+      <div class="section-heading"><h2 id="queue-title">Render queue</h2><span id="summary" role="status" aria-live="polite">No jobs started</span></div>
+      <p id="active" class="active" role="status">Ready when you are.</p>
+      <div id="jobs" aria-live="polite"><p class="muted">Each entry will show its state, selected preset, and published MOV and JSON paths here.</p></div>
+      <p id="batch-output" class="hint"></p>
+    </section>
+    <footer>Keep this terminal service running until the queue finishes. Closing the browser does not cancel a render. This is a local checkout workflow, not Windows packaging or NLE acceptance.</footer>
+  </main>
+  <dialog id="browser" aria-labelledby="browser-title">
+    <button id="browse-close" class="close" type="button" aria-label="Close file browser">Close</button>
+    <h2 id="browser-title">Choose a local file</h2>
+    <div class="input-group"><input id="browse-path" aria-label="Directory path" autocomplete="off"><button id="browse-go" type="button">Go</button><button id="browse-up" type="button">Up</button></div>
+    <p id="browse-error" class="error" role="alert" hidden></p>
+    <div id="entries" class="entries"></div>
+    <div id="new-folder" hidden><label for="folder-name">New output folder name</label><input id="folder-name" value="waveform-render" autocomplete="off"><button id="choose-output" class="primary" type="button">Use this new output path</button><p class="hint">Nothing is created until you start the render.</p></div>
+  </dialog>
+</body>
+</html>

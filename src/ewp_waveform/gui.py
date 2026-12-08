@@ -1,0 +1,219 @@
+"""Loopback-only HTTP adapter for the local waveform application controller."""
+
+from __future__ import annotations
+
+import argparse
+import hmac
+import json
+import secrets
+import socket
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+from ewp_waveform.application.local_gui import BusyError, LocalGUIController, browse
+
+MAX_REQUEST_BYTES = 16 * 1024
+ASSETS = {
+    "/": ("index.html", "text/html; charset=utf-8"),
+    "/index.html": ("index.html", "text/html; charset=utf-8"),
+    "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/style.css": ("style.css", "text/css; charset=utf-8"),
+}
+WEB_ROOT = Path(__file__).with_name("web")
+
+
+class LocalGUIServer(ThreadingHTTPServer):
+    """HTTP request threads are separate from the non-daemon render worker."""
+
+    daemon_threads = True
+    allow_reuse_address = False
+
+    def __init__(self, controller: LocalGUIController, port: int) -> None:
+        self.controller = controller
+        self.token = secrets.token_urlsafe(32)
+        super().__init__(("127.0.0.1", port), LocalGUIHandler)
+
+    def get_request(self) -> tuple[socket.socket, Any]:
+        connection, address = super().get_request()
+        connection.settimeout(5.0)
+        return connection, address
+
+    def server_close(self) -> None:
+        self.controller.close_admission()
+        super().server_close()
+
+
+class LocalGUIHandler(BaseHTTPRequestHandler):
+    server: LocalGUIServer
+    server_version = "WaveformLocal"
+    sys_version = ""
+
+    def log_message(self, format: str, *args: Any) -> None:
+        # Avoid recording local filenames or accidental credentials in requests.
+        pass
+
+    def _reply(self, status: int, payload: object) -> None:
+        self._send(
+            status, json.dumps(payload, ensure_ascii=True).encode("utf-8"), "application/json"
+        )
+
+    def _send(self, status: int, body: bytes, content_type: str) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+            "img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+        )
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _authorize(self) -> str | None:
+        expected_host = f"127.0.0.1:{self.server.server_port}"
+        hosts = self.headers.get_all("Host", [])
+        origins = self.headers.get_all("Origin", [])
+        sites = self.headers.get_all("Sec-Fetch-Site", [])
+        try:
+            parsed = urlsplit(self.path)
+        except ValueError:
+            self._reply(403, {"error": "invalid request target"})
+            return None
+        if (
+            hosts != [expected_host]
+            or (origins and origins != [f"http://{expected_host}"])
+            or (sites and sites not in (["same-origin"], ["none"]))
+            or parsed.scheme
+            or parsed.netloc
+            or not self.path.startswith("/")
+            or self.path.startswith("//")
+        ):
+            self._reply(403, {"error": "forbidden host or origin"})
+            return None
+        if parsed.path == "/api" or parsed.path.startswith("/api/"):
+            tokens = self.headers.get_all("X-Waveform-Token", [])
+            if len(tokens) != 1 or not hmac.compare_digest(
+                tokens[0].encode("utf-8"), self.server.token.encode("ascii")
+            ):
+                self._reply(403, {"error": "authentication required"})
+                return None
+        return parsed.path
+
+    def do_GET(self) -> None:
+        path = self._authorize()
+        if path is None:
+            return
+        try:
+            if path == "/api/state":
+                self._reply(200, self.server.controller.snapshot())
+            elif path == "/api/presets":
+                self._reply(200, {"presets": self.server.controller.presets()})
+            elif path == "/api/browse":
+                params = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+                if set(params) - {"path"} or len(params.get("path", [])) > 1:
+                    raise ValueError("expected one path parameter")
+                self._reply(200, browse(params["path"][0] if "path" in params else None))
+            elif path in ASSETS:
+                name, content_type = ASSETS[path]
+                asset = WEB_ROOT / name
+                if asset.is_symlink():
+                    raise ValueError("symlink assets are not supported")
+                self._send(200, asset.read_bytes(), content_type)
+            else:
+                self._reply(404, {"error": "not found"})
+        except (OSError, ValueError, RuntimeError) as exc:
+            self._reply(400, {"error": str(exc)})
+
+    def do_POST(self) -> None:
+        path = self._authorize()
+        if path is None:
+            return
+        if path != "/api/start":
+            self._reply(404, {"error": "not found"})
+            return
+        try:
+            types = self.headers.get_all("Content-Type", [])
+            if len(types) != 1 or types[0].split(";", 1)[0].strip().lower() != "application/json":
+                raise ValueError("Content-Type must be application/json")
+            lengths = self.headers.get_all("Content-Length", [])
+            if self.headers.get_all("Transfer-Encoding") or len(lengths) != 1:
+                raise ValueError("one Content-Length and no Transfer-Encoding required")
+            if not lengths[0].isascii() or not lengths[0].isdecimal():
+                raise ValueError("invalid Content-Length")
+            length = int(lengths[0])
+            if length > MAX_REQUEST_BYTES:
+                self._reply(413, {"error": "request too large"})
+                return
+            if length == 0:
+                raise ValueError("JSON body required")
+            data = self.rfile.read(length)
+            if len(data) != length:
+                raise ValueError("incomplete request body")
+            payload = json.loads(data.decode("utf-8"))
+            self._reply(202, self.server.controller.start(payload))
+        except (BusyError, FileExistsError) as exc:
+            self._reply(409, {"error": str(exc)})
+        except (OSError, ValueError, RuntimeError) as exc:
+            self._reply(400, {"error": str(exc)})
+
+    def do_OPTIONS(self) -> None:
+        if self._authorize() is not None:
+            self._reply(405, {"error": "method not allowed"})
+
+    do_HEAD = do_OPTIONS
+    do_PUT = do_OPTIONS
+    do_DELETE = do_OPTIONS
+    do_PATCH = do_OPTIONS
+
+
+def create_server(controller: LocalGUIController, port: int = 8765) -> LocalGUIServer:
+    """Bind only IPv4 loopback; port zero supports safe ephemeral test servers."""
+    if isinstance(port, bool) or not isinstance(port, int) or not 0 <= port <= 65535:
+        raise ValueError("port must be between 0 and 65535")
+    return LocalGUIServer(controller, port)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--no-browser", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        controller = LocalGUIController()
+        server = create_server(controller, port=args.port)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    url = f"http://127.0.0.1:{server.server_port}/#{server.token}"
+    print(f"Local waveform UI: {url}", flush=True)
+    print(
+        "Keep this server running until all jobs finish. Closing the browser does not cancel jobs."
+    )
+    if not args.no_browser:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("Waiting for the active queue, if any; no cancellation is performed.", flush=True)
+    finally:
+        server.server_close()
+        while True:
+            try:
+                controller.wait()
+                break
+            except KeyboardInterrupt:
+                print("Still waiting; active jobs cannot be cancelled by this server.", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

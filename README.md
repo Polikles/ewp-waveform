@@ -39,6 +39,25 @@ Audio editing/mastering, transcription, subtitles, source separation, final scen
 
 ## Install and run
 
+### Local browser interface (Linux checkout)
+
+With the existing prepared Python 3.12 environment and FFmpeg/ffprobe, run from
+this checkout:
+
+```bash
+.venv/bin/python -m ewp_waveform.gui
+```
+
+Open the complete loopback URL printed in the terminal if the browser does not
+open automatically. Choose two local audio files, an existing preset for each,
+and a new output directory. Start the sequential CPU queue and keep the service
+running until it finishes. Each entry shows its state, error or validated MOV and
+JSON paths. No audio is uploaded. Use `--no-browser` for manual opening and
+`--port 8766` if the default port is busy. See [GUI workflow and decisions](docs/26-local-gui.md).
+Native Windows GUI packaging/acceptance, final branding and GPU work are separate.
+
+### Saved refined-ribbon production helper
+
 For the saved stationary refined-ribbon appearance (mapping7 / filled-ribbon-v2),
 the recommended ordinary path is **CPU**, using the already prepared environment.
 From the updated clean main checkout in native Windows PowerShell (preserve local
