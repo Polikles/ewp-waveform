@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Fail closed in the sequential production queue on storage/evidence I/O errors,
+  including supervisor result persistence and failure-log writes. Keep missing or
+  unreadable source files input-local, retain completed outputs and report entries
+  not attempted after a global refusal. Document longer queues and keep parallel
+  CPU/GPU processing a separate future experiment.
+
 - Accept repeated `--audio` options in the saved refined-ribbon production
   launcher. Process selected files sequentially through ordinary CPU/ProRes 4444
   `ribbon-lut`, with independent MOVs, results and logs. Preserve completed

@@ -9,8 +9,11 @@ No dates are assigned until evidence supports them.
   native Windows import/display; keep editing with that asset without a closing rerender.
 - Available: the [production launcher](../Instructions/runbook.md#recommended-saved-refined-ribbon-production-path)
   accepts multiple explicitly selected files in one command, with sequential
-  execution and one independent asset per input. Batch-throughput tests and CUDA
-  context/setup amortization remain future work.
+  execution and one independent asset per input. Input-local errors may continue;
+  supervision, resource and evidence/storage failures stop further dispatch.
+  The queue is not restricted to two inputs. Parallel multi-file CPU tests on the
+  project VM and GPU tests on the operator's GPU workstation remain separate
+  future experiments, as do throughput and CUDA context/setup amortization.
 - Separate future work: other styles/settings/backends, including CUDA; no global
   defaults or experimental safeguards are changed by this scoped CPU choice.
 - Remaining experimental gate: full native Resolve assessment of the retained

@@ -882,6 +882,15 @@ the helper returns `0` on complete success, `6` on partial success and `2` on
 refusal or when no input succeeds. Successful root/MOV/result paths are printed
 in the host's native path syntax.
 
+This is a sequential queue of the explicitly selected paths, not a two-input
+limit or a parallel renderer. Initially missing/unreadable inputs and ordinary
+input-local failures may continue when shutdown is verified and evidence remains
+writable. Ownership, resource/monitoring and storage/evidence I/O failures stop
+further dispatch, even if a command-result or failure-log write itself fails.
+Completed assets remain intact; retry only failed or unattempted entries under a
+fresh root. Parallel CPU testing on the project VM and GPU testing on the
+operator's GPU workstation remain separate future experiments.
+
 Defaults allow 8 GiB new output/work/log growth and permit up to 24 hours per input
 (`--max-growth-gib`, `--timeout-seconds`), with 10 GiB free reserve during each job
 (`--reserve-gib`). Sampled
@@ -915,7 +924,7 @@ Windows observations, not VM.1 target execution or a full-episode speedup. They
 supersede the earlier narrower Windows recommendation without rewriting it.
 
 The [ordinary launcher](Instructions/runbook.md#recommended-saved-refined-ribbon-production-path)
-handles two selected mono recordings in one invocation. Multi-file throughput and
+queues selected mono recordings in one invocation. Multi-file throughput and
 CUDA context amortization remain separate experiments.
 
 The **separate historical** WSL combined-CUDA control recipe (closed, not NEXT) is:

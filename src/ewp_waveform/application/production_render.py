@@ -7,6 +7,7 @@ there are no experimental adapters, dependency installers, or recovery changes.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import math
 import os
@@ -185,13 +186,34 @@ def parser() -> argparse.ArgumentParser:
     return result
 
 
+def _blocks_queue(exc: Exception) -> bool:
+    # An I/O error can escape run_command before its ownership/resource record
+    # returns (for example while persisting result.json). Never infer safe
+    # shutdown or writable evidence from a missing record or a free-space sample.
+    return isinstance(
+        exc,
+        (
+            OSError,
+            ProcessOwnershipError,
+            ResourceAdmissionError,
+            StorageObservationError,
+            MonitorFailureError,
+        ),
+    )
+
+
 def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: Path) -> None:
     """Run and verify one ordinary job inside its own output, scratch and log roots."""
     failure_root: Path | None = None
     try:
-        audio = source.expanduser().resolve(strict=True)
-        if not audio.is_file():
-            raise ValueError("--audio must be one file, not a directory")
+        try:
+            audio = source.expanduser().resolve(strict=True)
+            if not audio.is_file():
+                raise ValueError("--audio must be one file, not a directory")
+        except (FileNotFoundError, NotADirectoryError, PermissionError) as exc:
+            # Only known source-local refusals are safe to continue. I/O/device
+            # errors and errors on our output/evidence roots remain global.
+            raise ValueError(f"input unavailable: {source}: {exc}") from exc
         outside_git([media, evidence], audio)
         media.mkdir(parents=True, exist_ok=False)
         evidence.mkdir(parents=True, exist_ok=False)
@@ -209,7 +231,14 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
         env = child_environment(media)
 
         def monitor() -> dict[str, Any]:
-            return check_budget(evidence, media, limits)
+            try:
+                return check_budget(evidence, media, limits)
+            except Exception as exc:
+                if _blocks_queue(exc):
+                    raise
+                # Direct admission/final checks need the same fail-closed
+                # behavior as monitor callbacks inside run_command.
+                raise MonitorFailureError(f"resource monitor failed: {exc}") from exc
 
         def command(command_argv: list[str], folder: Path, timeout: float) -> dict[str, Any]:
             record = run_command(
@@ -245,8 +274,11 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
             return value
 
         save(evidence / "admission.json", monitor())
-        before = identity(audio)
-        source_mtime = audio.stat().st_mtime_ns
+        try:
+            before = identity(audio)
+            source_mtime = audio.stat().st_mtime_ns
+        except (FileNotFoundError, NotADirectoryError, IsADirectoryError, PermissionError) as exc:
+            raise ValueError(f"input unavailable: {source}: {exc}") from exc
         store = (args.managed_root or args.preparations_root / "managed-dependencies").expanduser()
         candidates = (
             [args.python.expanduser().absolute()]
@@ -321,9 +353,20 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
             try:
                 save(failure_root / "failure.json", {"status": "FAILED", "error": str(exc)})
             except OSError as log_error:
-                print(
-                    f"Could not write failure log in {failure_root}: {log_error}", file=sys.stderr
-                )
+                # Even a broken diagnostic stream must not replace the primary
+                # ownership/resource exception with a secondary logging error.
+                with contextlib.suppress(OSError):
+                    print(
+                        f"Could not write failure log in {failure_root}: {log_error}",
+                        file=sys.stderr,
+                    )
+                if not _blocks_queue(exc):
+                    raise StorageObservationError(
+                        f"failure evidence unavailable in {failure_root}: {log_error}; "
+                        f"original failure: {exc}"
+                    ) from exc
+                # Preserve a stronger original ownership/resource refusal even
+                # when recording that refusal also fails.
         raise
 
 
@@ -379,15 +422,7 @@ def main(argv: list[str] | None = None) -> int:
             failed += 1
             context = f"{source}: " if count > 1 else ""
             print(f"REFUSED/FAILED: {context}{exc}", file=sys.stderr)
-            if isinstance(
-                exc,
-                (
-                    ProcessOwnershipError,
-                    ResourceAdmissionError,
-                    StorageObservationError,
-                    MonitorFailureError,
-                ),
-            ):
+            if _blocks_queue(exc):
                 break
         else:
             succeeded += 1

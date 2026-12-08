@@ -34,15 +34,18 @@ The helper reuses verified runtime/tools without installing, creates fresh outpu
 directories, and prints native MOV and result paths. The transparent ProRes4444
 MOV is the Resolve asset. The result JSON and logs record provenance.
 
-For two selected mono recordings, repeat `--audio` in one command. Replace both
-example paths with the actual recordings:
+Build a sequential queue by repeating `--audio` once per selected recording.
+For example, for two mono recordings, replace both paths with the actual inputs:
 
 ```powershell
 py -3 scripts/render_refined_ribbon.py --audio "D:\recordings\first speaker.wav" --audio "D:\recordings\second speaker.wav"
 ```
 
-The helper renders each selected file in argument order through the same full-file
-CPU/ProRes `ribbon-lut` path. Each success publishes its own MOV and result JSON
+The queue is not limited to two inputs; add another `--audio PATH` for each entry.
+It is an in-process sequential queue, not a persistent scheduler or a parallel
+renderer. Separate inputs need not share a basename, project or duration and are
+never mixed together. The helper renders each file in argument order through the
+same full-file CPU/ProRes `ribbon-lut` path. Each success publishes its own MOV and result JSON
 under `tracks/01/output/`, `tracks/02/output/`, and so on, inside the fresh output
 root. The matching logs go under `logs/01/`, `logs/02/`, or under the supplied
 `--evidence-root`, which must be outside `tracks/`. The console identifies the
@@ -50,12 +53,21 @@ input and prints the output paths for each success. A single `--audio` retains
 the existing `output/` and `logs/` layout.
 
 The launcher returns `0` when every input succeeds, `6` for partial success, and
-`2` for a refused request or a run with no successful inputs. An input failure
-leaves successful files in place and the launcher tries the next input. It stops
-dispatching if process shutdown cannot be verified or resource monitoring refuses
-further execution. For a retry, pass the failed input again with a fresh root.
+`2` for a refused request or a run with no successful inputs. A missing, unreadable
+or invalid input leaves successful files in place and the launcher tries the next
+entry when process shutdown is verified and evidence remains writable. It stops
+dispatching if process shutdown cannot be verified, resource/monitoring admission
+fails, or storage/evidence I/O fails, including failure-log writes. A successful
+free-space sample does not override an I/O failure. The batch summary counts
+successful, failed and not-attempted entries separately. Completed inputs are not
+automatically retried; pass only failed or unattempted inputs with a fresh root.
 The growth limit and render timeout apply per input. The free-space reserve is
 checked throughout the run, including space used by completed files.
+
+Parallel file processing on CPU and GPU is future experimental work, not an option
+of this queue. CPU tests can run on the project VM; GPU tests require the operator's
+GPU workstation. Neither backend's throughput is established by queue correctness
+tests or by the historical single-file CPU/CUDA comparison.
 
 For a short rendered clip, use the separate `waveform preview` command. The full
 transparent MOV is intended for editing in Resolve. An optional MP4 viewing copy
