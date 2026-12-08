@@ -60,7 +60,7 @@ async function main() {
   await flush();
   assert.equal($("settings").disabled, false);
   const scenario = process.argv[3];
-  if (scenario.startsWith("reconnect")) {
+  if (scenario === "reconnect-idle" || scenario === "reconnect-running") {
     const running = scenario === "reconnect-running";
     state = {
       busy: running,
