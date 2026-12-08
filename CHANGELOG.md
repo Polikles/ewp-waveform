@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add a bounded synthetic CPU integration smoke for independent ordinary jobs
+  run sequentially versus externally concurrently. Check output/alpha/timing
+  equivalence and local input-failure independence without adding production
+  queue concurrency or claiming a throughput gain; Windows/GPU checks stay target-only.
+
 - Fail closed in the sequential production queue on storage/evidence I/O errors,
   including supervisor result persistence and failure-log writes. Keep missing or
   unreadable source files input-local, retain completed outputs and report entries

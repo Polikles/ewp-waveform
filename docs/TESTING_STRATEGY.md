@@ -32,3 +32,27 @@ Small visual/timing fixtures. Use documented tolerances when byte identity is in
 ## Benchmarks are not acceptance tests
 
 Correctness tests determine whether contracts are satisfied. Benchmarks measure quality/performance tradeoffs and may justify explicit default changes later.
+
+## Independent CPU jobs: concurrency smoke
+
+`tests/integration/test_production_queue_cpu_concurrency.py` exercises two tiny
+synthetic recordings through ordinary prepared-runtime CPU launchers, first
+sequentially and then as separate externally concurrent processes. Run it from
+an existing locked Python environment with FFmpeg/ffprobe and an explicit fresh
+outside-Git pytest `--basetemp`; no dependency acquisition is required.
+
+The contract is independent output/work/log destinations, immutable inputs and
+completed outputs, validated results, exact decoded RGBA/alpha and frame timing
+equivalence. A bad input must not invalidate its valid sibling. Supervision or
+resource/evidence failures remain global refusals, not input-local successes.
+Each launcher overrides any inherited analysis-cache selector with its own fresh
+`media/analysis-cache`; successful jobs must observe a cache miss. These caches
+are included in both launcher-local and aggregate accounting, never shared across
+sequential/concurrent phases or left in a caller's cache directory.
+
+Recorded short-run elapsed times and overlapping service invocation envelopes
+are diagnostic observations, not an asserted speedup or a long-media throughput
+qualification. The production repeated-`--audio` queue remains sequential; this
+test does not add a concurrent scheduler or change encoder/thread defaults.
+Native Windows and GPU tests require the operator's separately authorized target
+session; Linux CPU results do not substitute for either target gate.
