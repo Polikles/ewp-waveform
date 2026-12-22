@@ -4,6 +4,8 @@
 
 ### Internal Windows evaluation build B (0.8.0)
 
+- Fix Windows installation with the pinned CPython archive by honoring the
+  first NUL terminator in USTAR name and prefix fields.
 - Add an ordered same-style browser queue using the saved sequential CPU / ProRes
   4444 / ribbon-lut recipe. Keep the two-entry mixed-style and CLI interfaces.
   Include per-entry log paths and verify the production recipe in the setup smoke.

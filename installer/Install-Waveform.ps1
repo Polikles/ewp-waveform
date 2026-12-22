@@ -191,7 +191,12 @@ function Read-Exact([IO.Stream]$Stream, [int]$Count) {
     return ,$Buffer
 }
 function Tar-Text([byte[]]$Header, [int]$Offset, [int]$Count) {
-    return [Text.Encoding]::ASCII.GetString($Header, $Offset, $Count).TrimEnd([char]0)
+    # USTAR text ends at the first NUL. The pinned CPython archive has
+    # nonzero padding after it, and full-width names have no terminator.
+    $Text = [Text.Encoding]::ASCII.GetString($Header, $Offset, $Count)
+    $End = $Text.IndexOf([char]0)
+    if ($End -ge 0) { return $Text.Substring(0, $End) }
+    return $Text
 }
 function Tar-Octal([byte[]]$Header, [int]$Offset, [int]$Count) {
     $Text = [Text.Encoding]::ASCII.GetString($Header, $Offset, $Count).Trim([char[]]@([char]0, [char]32))
