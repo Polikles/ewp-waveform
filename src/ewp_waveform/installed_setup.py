@@ -163,7 +163,8 @@ def verify(selection: dict[str, Any]) -> dict[str, Any]:
 
 
 def smoke(selection: dict[str, Any], work: Path) -> dict[str, Any]:
-    """Two real six-frame CPU jobs through authenticated loopback HTTP, no browser."""
+    """Two real six-frame CPU/LUT jobs through authenticated loopback HTTP, no browser."""
+    from ewp_waveform.application import production_render
     from ewp_waveform.application.local_gui import ExecutionOptions, LocalGUIController
     from ewp_waveform.application.results import result_payload_errors
     from ewp_waveform.gui import create_server
@@ -212,16 +213,13 @@ def smoke(selection: dict[str, Any], work: Path) -> dict[str, Any]:
 
     try:
         catalog = request("/api/presets")
-        presets = ("iuris-ribbon-refined", "iuris-moving-mouth")
-        if not set(presets) <= set(catalog["presets"]):
-            raise ValueError("Installed loopback catalog missing required presets")
+        preset = production_render.PRESET.stem
+        if preset not in catalog["presets"]:
+            raise ValueError("Installed loopback catalog missing the production preset")
         accepted = request(
             "/api/start",
             {
-                "jobs": [
-                    {"audio": str(source[0]), "preset": preset}
-                    for source, preset in zip(sources, presets, strict=True)
-                ],
+                "audio": [str(source[0]) for source in sources],
                 "output_root": str(root),
             },
         )
@@ -235,6 +233,8 @@ def smoke(selection: dict[str, Any], work: Path) -> dict[str, Any]:
         controller.wait(10)
         if state["busy"] or [job["state"] for job in state["jobs"]] != ["SUCCEEDED"] * 2:
             raise ValueError(f"Installed real CPU GUI smoke failed: {state!r}")
+        if [job["audio"] for job in state["jobs"]] != [str(source[0]) for source in sources]:
+            raise ValueError("Installed CPU smoke lost source order")
         publications = []
         previous_end = 0
         for index, job in enumerate(state["jobs"], 1):
@@ -245,10 +245,14 @@ def smoke(selection: dict[str, Any], work: Path) -> dict[str, Any]:
                 raise ValueError("Worker sequencing/shutdown verification failed")
             previous_end = result_path.stat().st_mtime_ns
             payload = json.loads(Path(job["result_json"]).read_text())
+            lut = payload["performance"]["extras"].get("ribbon_finish_lut", {})
             if (
                 result_payload_errors(payload)
                 or payload["job"]["status"] != "SUCCEEDED"
+                or payload["preset"]["name"] != preset
                 or payload["resolved_performance_config"]["jobs"] != 1
+                or payload["resolved_performance_config"]["ribbon_finish_lut"] is not True
+                or lut.get("qualification", {}).get("passed") is not True
             ):
                 raise ValueError("Invalid real installed render result")
             mov = Path(job["mov"])
@@ -325,6 +329,7 @@ def smoke(selection: dict[str, Any], work: Path) -> dict[str, Any]:
             "loopback_ready": True,
             "sequential_workers": True,
             "input_immutable": True,
+            "production_policy": "sequential CPU / ProRes 4444 / ribbon-lut",
             "publications": publications,
             "evidence": str(work),
             "native_windows_qualification": "not-run",

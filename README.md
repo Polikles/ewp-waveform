@@ -6,8 +6,9 @@
 
 - Specification baseline: accepted.
 - Implementation status: FFmpeg MVP roadmap complete (code + operator runbook). Internal beta; visual QA of speech and long jobs are operator evidence, not missing commands.
-- Development version: **0.7.0**; internal Windows per-user setup supports
-  Quick update. Opt-in approximation experiments remain operator-assessed; see
+- Development version: **0.8.0**; internal Windows per-user setup supports
+  Quick update and the browser has a same-style production queue. Opt-in approximation
+  experiments remain operator-assessed; see
   [the experiment contract](docs/24-experiments.md).
 - Release status: internal beta; no release candidate; no public release.
 - Initial reference: Ubuntu/WSL2; native Windows development/testing/execution is also in scope.
@@ -38,7 +39,7 @@ Audio editing/mastering, transcription, subtitles, source separation, final scen
 
 ## Install and run
 
-### Local browser interface (Linux checkout)
+### Local browser interface
 
 With the existing prepared Python 3.12 environment and FFmpeg/ffprobe, run from
 this checkout:
@@ -48,12 +49,14 @@ this checkout:
 ```
 
 Open the complete loopback URL printed in the terminal if the browser does not
-open automatically. Choose two local audio files, an existing preset for each,
-and a new output directory. Start the sequential CPU queue and keep the service
-running until it finishes. Each entry shows its state, error or validated MOV and
-JSON paths. No audio is uploaded. Use `--no-browser` for manual opening and
+open automatically. Choose two local audio files with individual presets, or
+an ordered list for the shared Refined Ribbon production style. Choose a new
+output directory. Start the sequential CPU queue and keep the service running
+until it finishes. Each entry shows its state, logs and validated MOV/JSON paths
+or error. No audio is uploaded. Use `--no-browser` for manual opening and
 `--port 8766` if the default port is busy. See [GUI workflow and decisions](docs/26-local-gui.md).
-Native Windows GUI packaging/acceptance, final branding and GPU work are separate.
+For internal Windows installation see [the per-user setup](installer/README.md).
+Native Windows acceptance, final branding and GPU work are separate.
 
 ### Saved refined-ribbon production helper
 

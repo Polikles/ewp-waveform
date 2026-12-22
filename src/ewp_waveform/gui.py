@@ -126,11 +126,18 @@ class LocalGUIHandler(BaseHTTPRequestHandler):
                 self._reply(200, {"presets": self.server.controller.presets()})
             elif path == "/api/output-suggestion":
                 params = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
-                if set(params) - {"first", "second"} or any(len(v) != 1 for v in params.values()):
-                    raise ValueError("expected first and second built-in preset names only")
-                self._reply(200, self.server.controller.output_suggestion(
-                    **{key: values[0] for key, values in params.items()}
-                ))
+                if params == {"mode": ["same-style"]}:
+                    suggestion = self.server.controller.output_suggestion(same_style=True)
+                else:
+                    if set(params) - {"first", "second"} or any(
+                        len(v) != 1 for v in params.values()
+                    ):
+                        raise ValueError("expected same-style mode or two preset names")
+                    suggestion = self.server.controller.output_suggestion(
+                        first=params.get("first", ["iuris-ribbon-refined"])[0],
+                        second=params.get("second", ["iuris-moving-mouth"])[0],
+                    )
+                self._reply(200, suggestion)
             elif path == "/api/browse":
                 params = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
                 if set(params) - {"path"} or len(params.get("path", [])) > 1:

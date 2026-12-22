@@ -587,8 +587,8 @@ def update_payload(prepared: dict[str, Any], version: str = "0.10.0") -> dict[st
     auth.update(build_id="update-fixture", source_revision="b" * 40)
     for key, filename in (("manager", "manager.py"), ("bootstrap", "Install-Waveform.ps1")):
         target = candidate / "control" / filename
-        source = (ROOT / "installer" / filename).read_bytes()
-        target.write_bytes(source + b"\n# version B fixture\n")
+        control_bytes = (ROOT / "installer" / filename).read_bytes()
+        target.write_bytes(control_bytes + b"\n# version B fixture\n")
         auth[key + "_sha256"] = manager.digest(target)
     if version != auth["application_wheel"]["version"]:
         app = prepared["payload"] / f"ewp_waveform-{version}-py3-none-any.whl"

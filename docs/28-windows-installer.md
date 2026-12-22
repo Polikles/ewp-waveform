@@ -122,7 +122,9 @@ runtime path. The GUI offers a fresh, not-yet-created child beneath `output`
 for each queue. An explicit fresh custom destination wins exactly as entered;
 no trimming, silent relocation, fallback to the default on failure, or movement
 of earlier results is permitted. The existing fresh-root/exclusive-claim and
-sequential two-job CPU policy continues to apply. Browser close does not stop
+sequential CPU policy continues to apply. In build B, the browser offers both
+the two-job mixed-style queue and the ordered same-style production queue from
+[the GUI contract](26-local-gui.md). Browser close does not stop
 the backend: keep the visible service console open and use Ctrl+C when idle.
 
 The CLI keeps `<source-directory>/waveform-output/` as its default and respects

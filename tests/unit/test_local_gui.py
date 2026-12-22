@@ -150,6 +150,51 @@ def test_unknown_or_global_failure_fences_future_queue(
         controller.start(payload(tmp_path, "later"))
 
 
+def test_same_style_storage_error_fences_all_remaining_entries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    attempted: list[Path] = []
+
+    def render(args: argparse.Namespace, source: Path, media: Path, evidence: Path) -> None:
+        attempted.append(source)
+        assert args.job_preset is None  # The repeated --audio policy, not --job.
+        raise OSError("controlled storage I/O failure")
+
+    monkeypatch.setattr(production, "_render_one", render)
+    controller = LocalGUIController()
+    sources = [tmp_path / name for name in ("last.wav", "first.wav", "middle.wav")]
+    accepted = controller.start({
+        "audio": list(map(str, sources)), "output_root": str(tmp_path / "out"),
+    })
+    assert [job["audio"] for job in accepted["jobs"]] == list(map(str, sources))
+    controller.wait(5)
+    assert attempted == sources[:1]
+    assert [job["state"] for job in controller.snapshot()["jobs"]] == [
+        "FAILED", "NOT_ATTEMPTED", "NOT_ATTEMPTED",
+    ]
+    with pytest.raises(BusyError):
+        controller.start(payload(tmp_path, "later"))
+
+
+@pytest.mark.parametrize("audio", [[], ["relative.wav"], [None], ["/input.wav"] * 33, "/file.wav"])
+def test_invalid_same_style_list_refused(tmp_path: Path, audio: object) -> None:
+    root = tmp_path / "out"
+    with pytest.raises(ValueError):
+        LocalGUIController().start({"audio": audio, "output_root": str(root)})
+    assert not root.exists()
+
+
+def test_one_missing_same_style_input_uses_single_entry_log_layout(tmp_path: Path) -> None:
+    controller = LocalGUIController()
+    controller.start({
+        "audio": [str(tmp_path / "missing.wav")], "output_root": str(tmp_path / "out"),
+    })
+    controller.wait(5)
+    job, = controller.snapshot()["jobs"]
+    assert job["state"] == "FAILED" and not job["log_path"]
+    assert "input unavailable" in job["error"]
+
+
 @pytest.mark.parametrize("failure", ["start", "success", "failure"])
 def test_observer_failure_never_dispatches_next_job(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str

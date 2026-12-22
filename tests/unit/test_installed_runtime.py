@@ -180,10 +180,11 @@ def test_gui_invalid_trusted_selection_refused_before_server(
 
 
 @pytest.mark.parametrize("key", ["python", "ffmpeg", "ffprobe", "runtime_manifest"])
-def test_gui_http_cannot_select_runtime(tmp_path: Path, key: str) -> None:
+@pytest.mark.parametrize("mode_field", ["jobs", "audio"])
+def test_gui_http_cannot_select_runtime(tmp_path: Path, key: str, mode_field: str) -> None:
     controller = LocalGUIController()
-    with pytest.raises(ValueError, match="jobs and output_root only"):
+    with pytest.raises(ValueError, match="expected jobs or audio, and output_root only"):
         controller.start({
-            "jobs": [], "output_root": str(tmp_path / "unused"), key: os.devnull,
+            mode_field: [], "output_root": str(tmp_path / "unused"), key: os.devnull,
         })
     assert not (tmp_path / "unused").exists()

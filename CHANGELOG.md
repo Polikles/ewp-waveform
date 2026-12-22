@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Internal Windows evaluation build B (0.8.0)
+
+- Add an ordered same-style browser queue using the saved sequential CPU / ProRes
+  4444 / ribbon-lut recipe. Keep the two-entry mixed-style and CLI interfaces.
+  Include per-entry log paths and verify the production recipe in the setup smoke.
+
 ### Internal Windows evaluation baseline A (0.7.0)
 
 - Add Quick update using reviewed local payloads, verify the next version at its

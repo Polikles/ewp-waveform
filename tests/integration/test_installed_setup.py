@@ -27,6 +27,7 @@ def test_installer_setup_real_cpu_smoke(tmp_path: Path) -> None:
     )
     assert result["ok"] and result["loopback_ready"] and result["sequential_workers"]
     assert result["input_immutable"]
+    assert result["production_policy"] == "sequential CPU / ProRes 4444 / ribbon-lut"
     assert result["native_windows_qualification"] == "not-run"
     assert len(result["publications"]) == 2
     for publication in result["publications"]:

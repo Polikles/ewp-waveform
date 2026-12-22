@@ -11,16 +11,25 @@
   <main>
     <header><span class="mark" aria-hidden="true">▥</span><div><h1>EwP Waveform</h1><p>Local audio → transparent waveform assets</p></div><span class="local">LOOPBACK · CPU</span></header>
     <section class="panel" aria-labelledby="setup-title">
-      <h2 id="setup-title">Prepare two renders</h2>
-      <p class="muted">Choose a local WAV or MP3 and a saved style for each entry. Files render one at a time; audio is never uploaded or modified.</p>
+      <h2 id="setup-title">Prepare a render queue</h2>
+      <p class="muted">Files render one at a time; audio is never uploaded or modified.</p>
       <form id="render-form">
         <fieldset id="settings" disabled>
+          <label for="queue-mode">Queue mode</label>
+          <select id="queue-mode"><option value="mixed">Mixed styles (two files)</option><option value="same-style">Same production style (ordered list)</option></select>
+          <fieldset id="same-style" hidden disabled>
+            <label for="audio-list">Local WAV or MP3 paths, one per line in render order</label>
+            <div class="input-group"><textarea id="audio-list" rows="4" spellcheck="false" required></textarea><button type="button" data-browse="audio-list">Add file…</button></div>
+            <p class="hint">1–32 files. Production Refined Ribbon · sequential CPU · ribbon-lut. Edit the line order before starting.</p>
+          </fieldset>
+          <fieldset id="mixed-style">
           <div class="file-row">
             <span class="number">01</span><div class="source"><label for="audio-1">First audio file</label><div class="input-group"><input id="audio-1" required placeholder="Absolute path to audio" autocomplete="off"><button type="button" data-browse="audio-1">Browse…</button></div></div><div class="preset"><label for="preset-1">Saved preset</label><select id="preset-1" required></select></div>
           </div>
           <div class="file-row">
             <span class="number">02</span><div class="source"><label for="audio-2">Second audio file</label><div class="input-group"><input id="audio-2" required placeholder="Absolute path to audio" autocomplete="off"><button type="button" data-browse="audio-2">Browse…</button></div></div><div class="preset"><label for="preset-2">Saved preset</label><select id="preset-2" required></select></div>
           </div>
+          </fieldset>
           <div class="destination"><label for="output-root">Exact fresh output directory</label><div class="input-group"><input id="output-root" required placeholder="New absolute directory path (must not exist)" autocomplete="off"><button type="button" data-browse="output-root">Choose parent…</button><button type="button" id="suggest-output" hidden>Suggest fresh default</button></div><p id="output-default" class="hint"></p><p class="hint">Use the offered fresh child, choose a parent and new folder name, or type an exact custom destination. Existing destinations are refused; custom paths are never silently renamed or moved.</p></div>
           <button id="start" class="primary" type="submit">Start sequential CPU render</button>
           <span class="hint">ProRes 4444 MOV + result JSON · no visual overrides</span>

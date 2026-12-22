@@ -11,21 +11,30 @@
   let parent = "";
   let lastJobs = "";
   let suggestedRoot = "";
+  let suggestionRequest = 0;
+  const sameStyle = () => $("queue-mode").value === "same-style";
+  function showMode() {
+    $("mixed-style").disabled = $("mixed-style").hidden = sameStyle();
+    $("same-style").disabled = $("same-style").hidden = !sameStyle();
+  }
 
   async function suggestOutput(force = false) {
     const previous = $("output-root").value;
     if (!force && previous && previous !== suggestedRoot) return;
+    const request = ++suggestionRequest;
     try {
       const first = encodeURIComponent($("preset-1").value);
       const second = encodeURIComponent($("preset-2").value);
-      const data = await api(`/api/output-suggestion?first=${first}&second=${second}`);
+      const query = sameStyle() ? "mode=same-style" : `first=${first}&second=${second}`;
+      const data = await api(`/api/output-suggestion?${query}`);
+      if (request !== suggestionRequest) return;
       $("suggest-output").hidden = !data.output_parent;
       $("output-default").textContent = data.output_parent ? `Default parent: ${data.output_parent}. The suggested child is not created until Start.` : "";
       if (data.output_root && $("output-root").value === previous) {
         suggestedRoot = data.output_root;
         $("output-root").value = suggestedRoot;
       }
-    } catch (error) { showError("error", error.message); }
+    } catch (error) { if (request === suggestionRequest) showError("error", error.message); }
   }
 
   function showError(id, message) {
@@ -75,7 +84,7 @@
         badge.dataset.state = job.state;
         addText(card, "p", `Preset: ${job.preset}`, "hint");
         if (job.error) addText(card, "p", job.error, "error");
-        for (const [label, path] of [["Validated transparent ProRes 4444 MOV", job.mov], ["Schema-valid result JSON", job.result_json]]) {
+        for (const [label, path] of [["Validated transparent ProRes 4444 MOV", job.mov], ["Schema-valid result JSON", job.result_json], ["Local logs", job.error ? "" : job.log_path]]) {
           if (path) { addText(card, "span", label, "path-label"); addText(card, "code", path, "path"); }
         }
       });
@@ -102,12 +111,16 @@
     controls();
     showError("error", "");
     try {
-      const paths = ["audio-1", "audio-2", "output-root"].map((id) => $(id).value);
-      if (paths.some((path) => !path.trim())) throw new Error("Enter both audio paths and a fresh output directory.");
-      render(await api("/api/start", {
-        jobs: [1, 2].map((i) => ({audio: paths[i - 1], preset: $(`preset-${i}`).value})),
-        output_root: paths[2]
-      }));
+      const output_root = $("output-root").value;
+      if (sameStyle()) {
+        const audio = $("audio-list").value.split(/\r?\n/).filter((path) => path.trim());
+        if (!output_root.trim() || !audio.length || audio.length > 32) throw new Error("Enter 1 to 32 audio paths and a fresh output directory.");
+        render(await api("/api/start", {audio, output_root}));
+      } else {
+        const jobs = [1, 2].map((i) => ({audio: $(`audio-${i}`).value, preset: $(`preset-${i}`).value}));
+        if (!output_root.trim() || jobs.some((job) => !job.audio.trim())) throw new Error("Enter both audio paths and a fresh output directory.");
+        render(await api("/api/start", {jobs, output_root}));
+      }
     } catch (error) { showError("error", error.message); }
     finally { submitting = false; controls(); }
   });
@@ -125,7 +138,14 @@
         button.type = "button";
         button.addEventListener("click", () => {
           if (entry.directory) browse(entry.path);
-          else { $(target).value = entry.path; $("browser").close(); $(target).focus(); }
+          else {
+            const input = $(target);
+            if (target === "audio-list") {
+              if (/[\r\n]/.test(entry.path)) { showError("browse-error", "A path containing a line break cannot be added to this list."); return; }
+              input.value += (input.value && !input.value.endsWith("\n") ? "\n" : "") + entry.path;
+            } else input.value = entry.path;
+            $("browser").close(); input.focus();
+          }
         });
       }
       if (!$("entries").children.length) addText($("entries"), "p", "No matching files or folders in this directory.", "muted");
@@ -143,6 +163,10 @@
   });
   $("browse-close").addEventListener("click", () => $("browser").close());
   $("suggest-output").addEventListener("click", () => suggestOutput(true));
+  $("queue-mode").addEventListener("change", () => {
+    showMode();
+    suggestOutput();
+  });
   for (const i of [1, 2]) $(`preset-${i}`).addEventListener("change", () => suggestOutput());
   $("browse-go").addEventListener("click", () => browse($("browse-path").value));
   $("browse-path").addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); browse($("browse-path").value); } });
@@ -157,6 +181,7 @@
   });
   async function init() {
     if (!token) { showError("error", "Missing local session token. Open the complete URL printed by the launch command, including its #fragment."); return; }
+    showMode();
     try {
       const {presets} = await api("/api/presets");
       for (const i of [1, 2]) {

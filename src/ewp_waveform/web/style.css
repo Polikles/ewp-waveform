@@ -18,14 +18,16 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .source { flex: 1; min-width: 0; }
 .preset { width: 250px; }
 label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
-input, select, button { font: inherit; border: 1px solid #53656e; border-radius: 6px; background: #111d24; color: #e5eef0; padding: 10px 12px; min-height: 42px; }
-input, select { width: 100%; font-size: 14px; }
+input, select, button, textarea { font: inherit; border: 1px solid #53656e; border-radius: 6px; background: #111d24; color: #e5eef0; padding: 10px 12px; min-height: 42px; }
+input, select, textarea { width: 100%; font-size: 14px; }
+#same-style { margin-top: 20px; }
+#same-style button { align-self: start; }
 .input-group { display: flex; gap: 8px; }
 .input-group input { min-width: 0; flex: 1; }
 button { cursor: pointer; font-size: 13px; background: #293d47; white-space: nowrap; }
 button:hover { background: #38525e; }
 button:disabled, fieldset:disabled { opacity: .6; cursor: default; }
-button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #c7e6ec; outline-offset: 3px; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid #c7e6ec; outline-offset: 3px; }
 .primary { color: #10232b; background: #c7e6ec; font-weight: 700; border-color: #c7e6ec; margin-right: 12px; }
 .primary:hover { background: #def2f6; }
 .destination { margin: 24px 0; }

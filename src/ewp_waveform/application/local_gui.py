@@ -26,6 +26,8 @@ from ewp_waveform.config.filenames import (
 )
 from ewp_waveform.config.load import list_presets
 
+MAX_SAME_STYLE_INPUTS = 32
+
 
 class BusyError(RuntimeError):
     """The active queue or a supervision fence refuses a new request."""
@@ -63,6 +65,7 @@ class GUIJob:
     error: str = ""
     mov: str = ""
     result_json: str = ""
+    log_path: str = ""
 
 
 def _absolute(value: object, label: str) -> Path:
@@ -124,6 +127,7 @@ class LocalGUIController:
         self._fenced = False
         self._error = ""
         self._jobs: list[GUIJob] = []
+        self._same_style = False
         self._output_root = ""
         self._worker: threading.Thread | None = None
         self._finished = threading.Event()
@@ -144,9 +148,10 @@ class LocalGUIController:
             self._default_output_parent = parent
 
     def output_suggestion(self, first: str = "iuris-ribbon-refined",
-                          second: str = "iuris-moving-mouth") -> dict[str, str]:
+                          second: str = "iuris-moving-mouth", *,
+                          same_style: bool = False) -> dict[str, str]:
         """Offer a fresh uncreated child, with no writes or fallback destination."""
-        if first not in self._presets or second not in self._presets:
+        if not same_style and (first not in self._presets or second not in self._presets):
             raise ValueError("select built-in presets for the output suggestion")
         parent = self._default_output_parent
         if parent is None:
@@ -155,9 +160,10 @@ class LocalGUIController:
         if not parent.is_dir():
             raise ValueError("configured data output parent is unavailable; no fallback selected")
         existing = {collision_key(p.name) for p in parent.iterdir()}
+        style = production.PRESET.stem if same_style else f"{first} + {second}"
         for _ in range(32):
             # The random queue ID is storage metadata, never a render signature.
-            label = f"{first} + {second} -- {uuid4().hex[:12]}"
+            label = f"{style} -- {uuid4().hex[:12]}"
             name = suggested_name(parent, label, max_units=112)
             root = parent / name
             if collision_key(name) not in existing and not root.exists():
@@ -182,22 +188,34 @@ class LocalGUIController:
                 raise BusyError("server is closing; no new queues accepted")
             if self._busy or self._fenced:
                 raise BusyError(self._error or "a queue is already running")
-            if not isinstance(payload, dict) or set(payload) != {"jobs", "output_root"}:
-                raise ValueError("expected jobs and output_root only")
-            entries = payload["jobs"]
-            if not isinstance(entries, list) or len(entries) != 2:
-                raise ValueError("select exactly two jobs")
-            jobs: list[GUIJob] = []
-            for entry in entries:
-                if not isinstance(entry, dict) or set(entry) != {"audio", "preset"}:
-                    raise ValueError("each job requires audio and preset only")
-                source = _absolute(entry["audio"], "audio")
-                preset = entry["preset"]
-                if not isinstance(preset, str) or preset not in self._presets:
-                    raise ValueError("select a built-in preset name")
-                # Missing/unreadable/invalid audio is entry-local in production,
-                # not an admission failure that discards the other selection.
-                jobs.append(GUIJob(str(source), preset))
+            if not isinstance(payload, dict):
+                raise ValueError("expected jobs or audio, and output_root")
+            fields = set(payload)
+            same_style = fields == {"audio", "output_root"}
+            # Missing/unreadable/invalid audio is entry-local in production.
+            if same_style:
+                sources = payload["audio"]
+                if not isinstance(sources, list) or not 1 <= len(sources) <= MAX_SAME_STYLE_INPUTS:
+                    raise ValueError(f"select 1 to {MAX_SAME_STYLE_INPUTS} audio paths")
+                jobs = [
+                    GUIJob(str(_absolute(source, "audio")), production.PRESET.stem)
+                    for source in sources
+                ]
+            elif fields == {"jobs", "output_root"}:
+                entries = payload["jobs"]
+                if not isinstance(entries, list) or len(entries) != 2:
+                    raise ValueError("select exactly two jobs")
+                jobs = []
+                for entry in entries:
+                    if not isinstance(entry, dict) or set(entry) != {"audio", "preset"}:
+                        raise ValueError("each job requires audio and preset only")
+                    source = _absolute(entry["audio"], "audio")
+                    preset = entry["preset"]
+                    if not isinstance(preset, str) or preset not in self._presets:
+                        raise ValueError("select a built-in preset name")
+                    jobs.append(GUIJob(str(source), preset))
+            else:
+                raise ValueError("expected jobs or audio, and output_root only")
             root = _absolute(payload["output_root"], "output_root")
             if root.exists() or root.is_symlink():
                 raise FileExistsError("output_root already exists; select a NEW path")
@@ -208,6 +226,7 @@ class LocalGUIController:
             for job in jobs:
                 outside_git([root], Path(job.audio))
             self._jobs = jobs
+            self._same_style = same_style
             self._output_root = str(root)
             self._error = ""
             self._busy = True
@@ -242,7 +261,7 @@ class LocalGUIController:
         with self._lock:
             self._closing = True
 
-    def _failure_message(self, event: production.JobEvent) -> str:
+    def _failure_details(self, event: production.JobEvent, evidence: Path) -> tuple[str, str]:
         """Present a short remedy, not child stderr or a traceback, in snapshots."""
         if event.state == "NOT_ATTEMPTED":
             message = "Not attempted; resolve the queue failure before starting another queue."
@@ -258,15 +277,12 @@ class LocalGUIController:
         # Production retains failure.json (including the child diagnostic tail)
         # and complete command stdout.txt/stderr.txt. Never parse an arbitrary
         # 'see PATH' in exception prose or rewrite/truncate those retained files.
-        evidence = Path(self._output_root) / "logs" / f"{event.index:02d}"
-        if event.evidence != evidence:
-            raise ValueError("production diagnostics outside owned log directory")
         _no_symlink_components(evidence)
         try:
             mode = evidence.stat().st_mode
         except FileNotFoundError:
             # Missing input and admission refusals can precede log creation.
-            return f"{message} No local diagnostics were created."
+            return f"{message} No local diagnostics were created.", ""
         if not stat.S_ISDIR(mode):
             raise ValueError("production diagnostics path is not a directory")
         diagnostic = evidence / "failure.json"
@@ -284,17 +300,24 @@ class LocalGUIController:
             # observer failures must retain production's global dispatch fence.
             with diagnostic.open("rb") as stream:
                 stream.read(1)
-        return f"{message} Diagnostics: {diagnostic}"
+        return f"{message} Diagnostics: {diagnostic}", str(diagnostic)
 
     def _observe(self, event: production.JobEvent) -> None:
         with self._lock:
             job = self._jobs[event.index - 1]
-            error = self._failure_message(event) if event.error else ""
+            evidence = Path(self._output_root) / "logs"
+            if len(self._jobs) > 1:
+                evidence /= f"{event.index:02d}"
+            if event.evidence != evidence:
+                raise ValueError("production diagnostics outside owned log directory")
+            error, log_path = self._failure_details(event, evidence) if event.error else ("", "")
             if event.state == "SUCCEEDED":
                 # _render_one has returned, including immutable-source checks,
                 # publication readback and final storage checks. Never expose a
                 # provisional publication.json left behind by a later failure.
-                summary = json.loads((event.evidence / "publication.json").read_text("utf-8"))
+                publication = evidence / "publication.json"
+                _no_symlink_components(publication)
+                summary = json.loads(publication.read_text("utf-8"))
                 if (
                     summary.get("status") != "SUCCEEDED"
                     or summary.get("source_unchanged") is not True
@@ -309,8 +332,10 @@ class LocalGUIController:
                     if not artifact.is_file() or artifact.is_symlink():
                         raise ValueError("published artifact unavailable")
                 job.mov, job.result_json = str(mov), str(result)
+                log_path = str(evidence)
             job.state = event.state
             job.error = error
+            job.log_path = log_path
             if event.queue_blocked:
                 self._fenced = True
                 if not self._error:
@@ -321,11 +346,14 @@ class LocalGUIController:
     def _run(self) -> None:
         try:
             with self._lock:
-                argv = [
-                    arg
-                    for job in self._jobs
-                    for arg in ("--job", job.audio, str(self._presets[job.preset]))
-                ]
+                if self._same_style:
+                    argv = [arg for job in self._jobs for arg in ("--audio", job.audio)]
+                else:
+                    argv = [
+                        arg
+                        for job in self._jobs
+                        for arg in ("--job", job.audio, str(self._presets[job.preset]))
+                    ]
                 argv.extend(("--output-root", self._output_root))
                 argv.extend(self._options.argv())
                 argv.extend(self._extra_options)
