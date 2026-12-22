@@ -18,7 +18,7 @@
   "lifecycle_implementation_included": false,
   "lock": {
     "path": "uv.lock",
-    "sha256": "0d71348db2d7dbd87e2b42cf91e9163f11348d0b53a4de29f248b0f92ecf9468",
+    "sha256": "848304669764980544e558987749990056a763189402857f2f1a7513d120437c",
     "requires_python": "==3.12.*",
     "selection": "runtime dependencies only; Windows markers; no extras or development group"
   },

@@ -1,8 +1,8 @@
-"""First-install-only engine. Executed by the verified private Python, never system Python.
+"""Per-user lifecycle engine. Executed by the verified private Python, never system Python.
 
 The PowerShell adapter owns bootstrap/OS checks. This stdlib engine is also
 portable enough for fault-injection tests; CLI operations require native Windows.
-No network, updates, repair, rollback, removal, registry or PATH modification.
+No network, repair, rollback, removal, registry or PATH modification.
 """
 
 from __future__ import annotations
@@ -27,6 +27,9 @@ from pathlib import Path
 from typing import Any, cast
 
 MAGIC = "ewp-waveform-first-install-v1"
+LIFECYCLE = "stable-launch-v1"
+CANDIDATE = re.compile(r"candidate-[0-9a-f]{32}")
+VERSION = re.compile(r"(?:0|[1-9][0-9]{0,8})(?:\.(?:0|[1-9][0-9]{0,8})){2}")
 DATA_DIRS = ("output", "presets", "profiles", "settings", "work", "logs", "state")
 RESERVE = 10 * 1024**3
 MAX_MEMBERS = 20000
@@ -59,20 +62,27 @@ def read_json(path: Path) -> dict[str, Any]:
     return value
 
 
-def atomic_json(path: Path, value: dict[str, Any]) -> None:
+def atomic_json(path: Path, value: dict[str, Any], *, replace_sha256: str | None = None) -> None:
     temporary = path.with_name(f".{path.name}-{uuid.uuid4().hex}.tmp")
     with temporary.open("x", encoding="utf-8") as stream:
         json.dump(value, stream, indent=2, ensure_ascii=False)
         stream.flush()
         os.fsync(stream.fileno())
-    # Never overwrite an existing activation, including one created concurrently.
-    if path.exists():
-        raise InstallError(f"Refusing existing state: {path}")
-    if os.name == "nt":
-        os.rename(temporary, path)  # Windows rename is no-clobber, same volume.
-    else:
-        os.link(temporary, path)  # Portable tests retain no-clobber semantics.
-        temporary.unlink()
+    try:
+        if replace_sha256 is not None:
+            # Only the consented state can be replaced, under the lifetime lock.
+            reject_links(path)
+            if digest(path) != replace_sha256:
+                raise InstallError("Active selection changed; run Quick update preflight again")
+            os.replace(temporary, path)  # The only update publication point, same directory.
+        elif path.exists():
+            raise InstallError(f"Refusing existing state: {path}")
+        elif os.name == "nt":
+            os.rename(temporary, path)  # Windows rename is no-clobber, same volume.
+        else:
+            os.link(temporary, path)  # Portable tests retain no-clobber semantics.
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def reject_links(path: Path) -> None:
@@ -161,9 +171,17 @@ def verify_file(path: Path, artifact: dict[str, Any]) -> None:
         raise InstallError(f"Artifact size/checksum mismatch: {path.name}")
 
 
+def release_version(value: Any) -> tuple[int, ...]:
+    if not isinstance(value, str) or not VERSION.fullmatch(value):
+        raise InstallError("Quick update requires an exact numeric version: major.minor.patch")
+    return tuple(int(part) for part in value.split("."))
+
+
 def authorize(
     manifest_path: Path, authorization_path: Path, expected: str
 ) -> tuple[dict[str, Any], dict[str, Any]]:
+    reject_links(authorization_path)
+    reject_links(manifest_path)
     if not re.fullmatch("[0-9a-f]{64}", expected) or digest(authorization_path) != expected:
         raise InstallError("Authorization digest mismatch; trusted out-of-band receipt required")
     auth = read_json(authorization_path)
@@ -200,6 +218,7 @@ def authorize(
         or not app.get("version")
     ):
         raise InstallError("Exact non-editable application wheel receipt required")
+    release_version(app["version"])
     return manifest, auth
 
 
@@ -350,9 +369,9 @@ def tree_inventory(candidate: Path) -> dict[str, str]:
     return result
 
 
-def capacity(root: Path, data: Path, payload_bytes: int) -> None:
+def capacity(root: Path, data: Path | None, payload_bytes: int) -> None:
     required = RESERVE + payload_bytes + 3 * MAX_EXPANDED
-    for path in (root, data):
+    for path in (root,) if data is None else (root, data):
         existing = next(p for p in (path, *path.parents) if p.exists())
         if shutil.disk_usage(existing).free < required:
             raise InstallError(
@@ -442,12 +461,37 @@ def owner(root: Path) -> dict[str, Any]:
         value.get("kind") != MAGIC
         or value.get("root") != str(root)
         or not re.fullmatch(r"[0-9a-f-]{36}", value.get("installation_id", ""))
+        or not CANDIDATE.fullmatch(value.get("candidate", ""))
+        or ("lifecycle" in value and value["lifecycle"] != LIFECYCLE)
     ):
         raise InstallError("Root ownership identity mismatch")
     if os.name == "nt" and not value.get("owner_sid"):
         raise InstallError("Missing Windows owner identity")
     windows_ownership(root, value.get("owner_sid", ""))
     return value
+
+
+def launch_anchor(root: Path, identity: dict[str, Any]) -> str:
+    path = root / "launch.ps1"
+    reject_links(path)
+    observed = digest(path)
+    if identity.get("lifecycle") == LIFECYCLE and observed != identity.get("launcher_sha256"):
+        raise InstallError("Stable launcher checksum mismatch; no repair attempted")
+    return observed
+
+
+def verify_data(root: Path, identity: dict[str, Any]) -> Path:
+    data = Path(identity["data_root"])
+    validate_roots(root, data)
+    reject_links(data / "owner.json")
+    windows_ownership(data, identity["owner_sid"])
+    if read_json(data / "owner.json") != {**identity, "kind": MAGIC + "-data"}:
+        raise InstallError("Data ownership mismatch")
+    for name in DATA_DIRS:
+        reject_links(data / name)
+        if not (data / name).is_dir():
+            raise InstallError(f"Missing data directory: {name}; no repair attempted")
+    return data
 
 
 def prepare(
@@ -458,10 +502,35 @@ def prepare(
     authorization_path: Path,
     authorization_sha256: str,
     *,
+    update_from_sha256: str | None = None,
+    consent: bool = False,
     execute: Callable[[list[str], Path], str] = run,
     checkpoint: Callable[[str], None] = lambda _: None,
 ) -> dict[str, Any]:
-    """Prepare at final paths; no failure/interruption handler deletes anything."""
+    """Lock out check/launch/direct setup for preparation through activation."""
+    owner(root)
+    with lifetime(root):
+        return _prepare(
+            root, candidate, payload, manifest_path, authorization_path, authorization_sha256,
+            update_from_sha256=update_from_sha256, consent=consent, execute=execute,
+            checkpoint=checkpoint,
+        )
+
+
+def _prepare(
+    root: Path,
+    candidate: Path,
+    payload: Path,
+    manifest_path: Path,
+    authorization_path: Path,
+    authorization_sha256: str,
+    *,
+    update_from_sha256: str | None,
+    consent: bool,
+    execute: Callable[[list[str], Path], str],
+    checkpoint: Callable[[str], None],
+) -> dict[str, Any]:
+    """Prepare at final paths; no failure handler removes a candidate or prior data."""
     manifest, auth = authorize(manifest_path, authorization_path, authorization_sha256)
     expected_names = {
         "annotated-doc",
@@ -487,22 +556,51 @@ def prepare(
     identity = owner(root)
     data = Path(identity["data_root"])
     validate_roots(root, data)
-    if (root / "installation.json").exists():
-        raise InstallError(
-            "An active install already exists; lifecycle operations are not supported"
-        )
-    if candidate.parent != root / "versions" or candidate.name != identity["candidate"]:
-        raise InstallError("Candidate must be the owned final versions directory")
+    state_path = root / "installation.json"
+    reject_links(state_path)
+    updating = update_from_sha256 is not None
+    if update_from_sha256 is not None:
+        if not consent or not re.fullmatch("[0-9a-f]{64}", update_from_sha256):
+            raise InstallError("Explicit Quick update consent for the preflight state required")
+        if digest(state_path) != update_from_sha256:
+            raise InstallError("Active selection changed; run Quick update preflight again")
+        current = installed_selection(root, identity)
+        installed_version = release_version(current["distributions"]["ewp-waveform"])
+        incoming_version = release_version(auth["application_wheel"]["version"])
+        if incoming_version == installed_version:
+            raise InstallError("This version is already installed; no repair attempted")
+        if incoming_version < installed_version:
+            raise InstallError("Downgrade refused; use a newer evaluation kit")
+        if identity.get("lifecycle") != LIFECYCLE:
+            raise InstallError("Legacy launcher is bound to the initial candidate; update refused")
+        if candidate in (Path(current["candidate"]), root / "versions" / identity["candidate"]):
+            raise InstallError("Quick update needs a fresh inactive final-path candidate")
+    else:
+        if state_path.exists():
+            raise InstallError("An active install already exists; use Quick update for a newer kit")
+        if identity.get("lifecycle") != LIFECYCLE or candidate.name != identity["candidate"]:
+            raise InstallError("First install requires an owned stable-launch candidate")
+        if launch_anchor(root, identity) != auth.get("bootstrap_sha256"):
+            raise InstallError("First-install launcher must match the reviewed bootstrap")
+        if data.exists():
+            raise InstallError("Data root already exists; adoption/reassociation is not supported")
+    if candidate.parent != root / "versions" or not CANDIDATE.fullmatch(candidate.name):
+        raise InstallError("Candidate must be a dedicated final versions directory")
     reject_links(candidate)
-    if data.exists():
-        raise InstallError("Data root already exists; adoption/reassociation is not supported")
+    if {p.name for p in candidate.iterdir()} != {"control", "runtime"}:
+        raise InstallError("Candidate already contains preparation files; use a fresh candidate")
+    for dirname in ("control", "runtime"):
+        reject_links(candidate / dirname)
+    controls = {p.name for p in (candidate / "control").iterdir()}
+    if controls != {"manager.py", "Install-Waveform.ps1"}:
+        raise InstallError("Unexpected bootstrap controls")
     pins = [
         manifest["private_python"],
         manifest["media_runtime"],
         *manifest["runtime_wheels"],
         auth["application_wheel"],
     ]
-    capacity(root, data, sum(pin["bytes"] for pin in pins))
+    capacity(root, None if updating else data, sum(pin["bytes"] for pin in pins))
     names: set[str] = set()
     for pin in pins:
         if len(member_path(pin["filename"])) != 1 or collision_key(pin["filename"]) in names:
@@ -512,6 +610,7 @@ def prepare(
     for label, filename in (("manager", "manager.py"), ("bootstrap", "Install-Waveform.ps1")):
         expected = auth.get(f"{label}_sha256")
         installed = candidate / "control" / filename
+        reject_links(installed)
         if not re.fullmatch("[0-9a-f]{64}", str(expected)) or digest(installed) != expected:
             raise InstallError(f"Trusted {label} control digest mismatch")
     checkpoint("artifacts-verified")
@@ -607,12 +706,15 @@ def prepare(
     selection_path = candidate / "selection.json"
     atomic_json(selection_path, selection)
     checkpoint("before-data-create")
-    data.mkdir()  # exclusive; failure never adopts or rewrites surviving data
-    windows_ownership(data, identity["owner_sid"])
-    atomic_json(data / "owner.json", {**identity, "kind": MAGIC + "-data"})
-    for name in DATA_DIRS:
-        (data / name).mkdir()
-    smoke_root = data / "logs" / ("setup-verification-" + uuid.uuid4().hex)
+    if not updating:
+        data.mkdir()  # exclusive; failure never adopts or rewrites surviving data
+        windows_ownership(data, identity["owner_sid"])
+        atomic_json(data / "owner.json", {**identity, "kind": MAGIC + "-data"})
+        for name in DATA_DIRS:
+            (data / name).mkdir()
+    # The smoke constructs its own synthetic input and publication trees. Never
+    # point it (or the manager's temporary/CWD) into user data, even on failure.
+    smoke_root = candidate / "smoke"
     report = execute(
         [
             str(python),
@@ -641,7 +743,7 @@ def prepare(
             "Installed-runtime verifier did not report full real setup smoke success"
         )
     checkpoint("runtime-verified")
-    # Only installer-owned scratch is removed; retained diagnostics live in data/logs.
+    # Only installer-owned scratch is removed. Smoke artifacts are inventoried.
     shutil.rmtree(scratch)
     for source, name in (
         (manifest_path, "acquisition-manifest.json"),
@@ -668,15 +770,13 @@ def prepare(
     }
     if owner(root) != identity:
         raise InstallError("Ownership association changed during setup")
-    validate_roots(root, data)
-    if read_json(data / "owner.json") != {**identity, "kind": MAGIC + "-data"}:
-        raise InstallError("Data ownership changed during setup")
-    atomic_json(root / "installation.json", state)
+    verify_data(root, identity)
+    launch_anchor(root, identity)
+    atomic_json(state_path, state, replace_sha256=update_from_sha256)
     return state
 
 
-def check(root: Path, *, execute: Callable[[list[str], Path], str] = run) -> dict[str, Any]:
-    identity = owner(root)
+def installed_selection(root: Path, identity: dict[str, Any]) -> dict[str, Any]:
     reject_links(root / "installation.json")
     state = read_json(root / "installation.json")
     parts = member_path(state.get("active", ""))
@@ -685,7 +785,8 @@ def check(root: Path, *, execute: Callable[[list[str], Path], str] = run) -> dic
         or state.get("installation_id") != identity["installation_id"]
         or len(parts) != 2
         or parts[0] != "versions"
-        or parts[1] != identity["candidate"]
+        or not CANDIDATE.fullmatch(parts[1])
+        or (identity.get("lifecycle") != LIFECYCLE and parts[1] != identity["candidate"])
     ):
         raise InstallError("Active selection/ownership mismatch")
     candidate = root.joinpath(*parts)
@@ -695,28 +796,34 @@ def check(root: Path, *, execute: Callable[[list[str], Path], str] = run) -> dic
     if digest(receipt_path) != state.get("receipt_sha256"):
         raise InstallError("Installed receipt checksum mismatch")
     receipt = read_json(receipt_path)
+    if (
+        receipt.get("kind") != MAGIC
+        or receipt.get("installation_id") != identity["installation_id"]
+    ):
+        raise InstallError("Installed receipt/ownership mismatch")
     if tree_inventory(candidate) != receipt.get("files"):
         raise InstallError("Installed file inventory/checksum mismatch; no repair attempted")
-    reject_links(root / "launch.ps1")
-    if digest(root / "launch.ps1") != receipt["files"]["control/Install-Waveform.ps1"]:
-        raise InstallError("Stable launcher checksum mismatch; no repair attempted")
+    observed = launch_anchor(root, identity)
+    if (
+        identity.get("lifecycle") != LIFECYCLE
+        and observed != receipt["files"]["control/Install-Waveform.ps1"]
+    ):
+        raise InstallError("Legacy launcher checksum mismatch; no repair attempted")
     selection: dict[str, Any] = receipt["selection"]
     if (
         selection != read_json(candidate / "selection.json")
         or selection["data_root"] != identity["data_root"]
+        or selection["candidate"] != str(candidate)
+        or selection["python"] != str(candidate / "runtime/python/python.exe")
     ):
         raise InstallError("Installed runtime selection mismatch")
-    data = Path(selection["data_root"])
-    validate_roots(root, data)
-    reject_links(data / "owner.json")
-    data_owner = read_json(data / "owner.json")
-    windows_ownership(data, identity["owner_sid"])
-    if data_owner != {**identity, "kind": MAGIC + "-data"}:
-        raise InstallError("Data ownership mismatch")
-    for name in DATA_DIRS:
-        reject_links(data / name)
-        if not (data / name).is_dir():
-            raise InstallError(f"Missing data directory: {name}; no repair attempted")
+    verify_data(root, identity)
+    return selection
+
+
+def check(root: Path, *, execute: Callable[[list[str], Path], str] = run) -> dict[str, Any]:
+    selection = installed_selection(root, owner(root))
+    candidate = Path(selection["candidate"])
     report = execute(
         [
             selection["python"],
@@ -727,7 +834,7 @@ def check(root: Path, *, execute: Callable[[list[str], Path], str] = run) -> dic
             "--selection",
             str(candidate / "selection.json"),
         ],
-        data,
+        candidate,
     )
     if json.loads(report).get("ok") is not True:
         raise InstallError("Installed-runtime check failed")
@@ -736,19 +843,19 @@ def check(root: Path, *, execute: Callable[[list[str], Path], str] = run) -> dic
 
 @contextlib.contextmanager
 def lifetime(root: Path) -> Iterator[None]:
-    """Exclusive lifetime lock for read-only check/launch; stale files aren't locks."""
+    """Exclusive preparation/check/launch lifetime; stale files aren't locks."""
     # Windows adapter already holds a non-shared file handle, including during
     # bootstrap. This engine uses a different lock for direct Python invocations.
     path = root / ".engine-lock"
     reject_links(path)
     with path.open("r+b") as stream:
+        if os.fstat(stream.fileno()).st_size != 1:
+            raise InstallError("Invalid coordination lock; no repair attempted")
         if os.name == "nt":
             import msvcrt
 
             stream.seek(0)
-            if stream.read(1) == b"":
-                raise InstallError("Empty coordination lock; no repair attempted")
-            stream.seek(0)
+
             try:
                 cast(Any, msvcrt).locking(stream.fileno(), cast(Any, msvcrt).LK_NBLCK, 1)
             except OSError as exc:
@@ -756,7 +863,10 @@ def lifetime(root: Path) -> Iterator[None]:
         else:
             import fcntl
 
-            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            try:
+                fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError as exc:
+                raise InstallError("Another setup/check/GUI lifetime is active") from exc
         try:
             yield
         finally:
@@ -799,44 +909,53 @@ def launch(selection: dict[str, Any]) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("install", "check", "launch"))
+    parser.add_argument("mode", choices=("install", "update", "check", "launch"))
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--candidate", type=Path)
     parser.add_argument("--payload-directory", type=Path)
     parser.add_argument("--manifest", type=Path)
     parser.add_argument("--authorization", type=Path)
     parser.add_argument("--authorization-sha256")
+    parser.add_argument("--update-from-sha256")
+    parser.add_argument("--consent", action="store_true")
     args = parser.parse_args(argv)
     try:
         if os.name != "nt" or cast(Any, sys).getwindowsversion().build < 22000:
             raise InstallError("Native Windows 11 x64 required; Linux/WSL is not qualification")
-        owner(args.root)
-        with lifetime(args.root):
-            if args.mode == "install":
-                if any(
-                    v is None
-                    for v in (
-                        args.candidate,
-                        args.payload_directory,
-                        args.manifest,
-                        args.authorization,
-                        args.authorization_sha256,
-                    )
-                ):
-                    raise InstallError("Explicit payload/manifest/authorization/candidate required")
-                result = prepare(
-                    args.root,
+        if args.mode == "update":
+            if not args.update_from_sha256 or not args.consent:
+                raise InstallError("Explicit Quick update consent for the preflight state required")
+        elif args.update_from_sha256 is not None or args.consent:
+            raise InstallError("Engine update consent options are for update only")
+        if args.mode in ("install", "update"):
+            if any(
+                v is None
+                for v in (
                     args.candidate,
                     args.payload_directory,
                     args.manifest,
                     args.authorization,
                     args.authorization_sha256,
                 )
-            else:
+            ):
+                raise InstallError("Explicit payload/manifest/authorization/candidate required")
+            result = prepare(
+                args.root,
+                args.candidate,
+                args.payload_directory,
+                args.manifest,
+                args.authorization,
+                args.authorization_sha256,
+                update_from_sha256=args.update_from_sha256,
+                consent=args.consent,
+            )
+        else:
+            owner(args.root)
+            with lifetime(args.root):
                 result = check(args.root)
                 if args.mode == "launch":
                     return launch(result)
-            print(json.dumps({"ok": True, "result": result}, indent=2))
+        print(json.dumps({"ok": True, "result": result}, indent=2))
         return 0
     except (
         OSError,

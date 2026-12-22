@@ -57,13 +57,17 @@ def prepared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     # Evidence paths on this Linux host are much deeper than supported native
     # roots. Test the 240-unit path gate separately; do not bypass it in CLI.
     monkeypatch.setattr(manager, "MAX_PATH_UNITS", 4096)
-    root, data = tmp_path / "Program", tmp_path / "Data"
-    candidate = root / "versions" / "candidate-fixture"
+    root = tmp_path / "Prywatne aplikacje" / "Waveform Łódź"
+    data = tmp_path / "Dane użytkownika" / "Waveform Wstęga"
+    data.parent.mkdir()
+    candidate = root / "versions" / f"candidate-{uuid.uuid4().hex}"
     (candidate / "control").mkdir(parents=True)
     (candidate / "runtime/python").mkdir(parents=True)
     payload = tmp_path / "payload"
     payload.mkdir()
     (root / ".engine-lock").write_bytes(b"0")
+    (root / ".operation-lock").touch()
+    shutil.copyfile(ROOT / "installer/Install-Waveform.ps1", root / "launch.ps1")
     identity = {
         "kind": manager.MAGIC,
         "root": str(root),
@@ -71,6 +75,8 @@ def prepared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         "installation_id": str(uuid.uuid4()),
         "candidate": candidate.name,
         "owner_sid": "synthetic-test-sid",
+        "lifecycle": manager.LIFECYCLE,
+        "launcher_sha256": manager.digest(root / "launch.ps1"),
     }
     write_json(root / "owner.json", identity)
     python = candidate / "runtime/python/python.exe"
@@ -110,7 +116,6 @@ def prepared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     app = payload / "ewp_waveform-0.6.0-py3-none-any.whl"
     wheel(app, "ewp-waveform", "0.6.0", [f"{n}=={v}" for n, v in manifest["direct_pins"].items()])
     controls = {}
-    shutil.copyfile(ROOT / "installer/Install-Waveform.ps1", root / "launch.ps1")
     for key, filename in (("manager", "manager.py"), ("bootstrap", "Install-Waveform.ps1")):
         target = candidate / "control" / filename
         shutil.copyfile(ROOT / "installer" / filename, target)
@@ -145,7 +150,12 @@ def simulated_execute(command: list[str], cwd: Path) -> str:
     """Only state-machine fixture; never simulates a native acceptance result."""
     assert command[1:3] == ["-I", "-B"]
     assert "--no-index" in command or "ewp_waveform.installed_setup" in command
-    assert cwd.name == "setup-work" or cwd.name == "Data"
+    if "--smoke-root" in command:
+        smoke = Path(command[command.index("--smoke-root") + 1])
+        assert smoke == cwd.parent / "smoke"
+        smoke.mkdir()
+        (smoke / "fixture-evidence").write_bytes(b"synthetic snapshot, not an actual smoke")
+    assert cwd.name == "setup-work" or manager.CANDIDATE.fullmatch(cwd.name)
     return json.dumps(
         {
             "ok": True,
@@ -272,14 +282,14 @@ def test_directory_local_header_checked_before_any_write(
 def test_bootstrap_rehashes_copied_controls_before_private_python_execution() -> None:
     # Static ordering only: native PowerShell/NTFS behavior remains a Windows gate.
     source = (ROOT / "installer/Install-Waveform.ps1").read_text(encoding="utf-8")
-    copied = source.index("Copy-Item -LiteralPath $ManagerPath")
+    copied = source.index("[IO.File]::Copy($ManagerPath, $Manager, $false)")
     invoked = source.index("& $Python -I -B", copied)
     for path, digest in (
-        ("Join-Path $Candidate 'control\\manager.py'", "$Auth.manager_sha256"),
-        ("Join-Path $Candidate 'control\\Install-Waveform.ps1'", "$Auth.bootstrap_sha256"),
-        ("Join-Path $Root 'launch.ps1'", "$Auth.bootstrap_sha256"),
+        ("$Manager", "$Auth.manager_sha256"),
+        ("(Join-Path $Candidate 'control\\Install-Waveform.ps1')", "$Auth.bootstrap_sha256"),
+        ("(Join-Path $Root 'launch.ps1')", "$Auth.bootstrap_sha256"),
     ):
-        admitted = source.index(f"Assert-Hash ({path}) {digest}", copied)
+        admitted = source.index(f"Assert-Hash {path} {digest}", copied)
         assert copied < admitted < invoked
 
 
@@ -561,3 +571,245 @@ def test_dependency_only_report_cannot_activate(prepared: dict[str, Any]) -> Non
     with pytest.raises(manager.InstallError, match="full real setup smoke"):
         manager.prepare(**prepared, execute=incomplete)
     assert not (prepared["root"] / "installation.json").exists()
+
+
+def update_payload(prepared: dict[str, Any], version: str = "0.10.0") -> dict[str, Any]:
+    root = prepared["root"]
+    candidate = root / "versions" / f"candidate-{uuid.uuid4().hex}"
+    (candidate / "control").mkdir(parents=True)
+    (candidate / "runtime/python").mkdir(parents=True)
+    manifest = manager.read_json(prepared["manifest_path"])
+    with tarfile.open(prepared["payload"] / manifest["private_python"]["filename"]) as source:
+        python = source.extractfile("python/python.exe")
+        assert python is not None
+        (candidate / "runtime/python/python.exe").write_bytes(python.read())
+    auth = manager.read_json(prepared["authorization_path"])
+    auth.update(build_id="update-fixture", source_revision="b" * 40)
+    for key, filename in (("manager", "manager.py"), ("bootstrap", "Install-Waveform.ps1")):
+        target = candidate / "control" / filename
+        source = (ROOT / "installer" / filename).read_bytes()
+        target.write_bytes(source + b"\n# version B fixture\n")
+        auth[key + "_sha256"] = manager.digest(target)
+    if version != auth["application_wheel"]["version"]:
+        app = prepared["payload"] / f"ewp_waveform-{version}-py3-none-any.whl"
+        requires = [f"{n}=={v}" for n, v in manifest["direct_pins"].items()]
+        wheel(app, "ewp-waveform", version, requires)
+        auth["application_wheel"] = pin(app, name="ewp-waveform", version=version)
+    auth_path = prepared["authorization_path"].with_name(f"{candidate.name}-authorization.json")
+    write_json(auth_path, auth)
+    return {
+        **prepared,
+        "authorization_path": auth_path,
+        "authorization_sha256": manager.digest(auth_path),
+        "candidate": candidate,
+        "update_from_sha256": manager.digest(root / "installation.json"),
+        "consent": True,
+    }
+
+
+def snapshot(path: Path) -> dict[str, tuple[bytes | None, int]]:
+    return {
+        p.relative_to(path).as_posix(): (
+            p.read_bytes() if p.is_file() else None,
+            p.stat().st_mtime_ns,
+        )
+        for p in (path, *path.rglob("*"))
+    }
+
+
+def data_sentinels(root: Path) -> Path:
+    data = Path(manager.owner(root)["data_root"])
+    for name in manager.DATA_DIRS:
+        folder = data / name / "Iuris Refined Ribbon - Łódź"
+        folder.mkdir()
+        (folder / "Wstęga żółć - Soft Blue.toml").write_bytes(name.encode() + b"\0\xff\r\n")
+    return data
+
+
+def test_quick_update_switches_single_pointer_with_a_launcher_and_b_controls(
+    prepared: dict[str, Any], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    initial = manager.prepare(**prepared, execute=simulated_execute)
+    root = prepared["root"]
+    data = data_sentinels(root)
+    upcoming = update_payload(prepared)
+    candidate = upcoming["candidate"]
+    state_path = root / "installation.json"
+    unchanged = [
+        root / "launch.ps1", root / "owner.json", prepared["candidate"], data,
+        prepared["payload"], root / ".engine-lock", root / ".operation-lock",
+    ]
+    before = [snapshot(path) for path in unchanged]
+    assert manager.digest(root / "launch.ps1") != manager.digest(
+        candidate / "control/Install-Waveform.ps1"
+    )
+    replace = manager.os.replace
+    swaps = []
+
+    def observe_swap(source: Path, destination: Path) -> None:
+        assert destination == state_path and source.parent == root
+        assert manager.read_json(state_path) == initial
+        next_state = manager.read_json(source)
+        receipt = manager.read_json(candidate / "receipt.json")
+        assert next_state["receipt_sha256"] == manager.digest(candidate / "receipt.json")
+        assert receipt["verification"]["smoke"]["ok"]
+        assert receipt["files"]["smoke/fixture-evidence"] == manager.digest(
+            candidate / "smoke/fixture-evidence"
+        )
+        with (
+            pytest.raises(manager.InstallError, match="lifetime is active"),
+            manager.lifetime(root),
+        ):
+            pytest.fail("engine lifetime must cover publication")
+        swaps.append(next_state)
+        replace(source, destination)
+
+    monkeypatch.setattr(manager.os, "replace", observe_swap)
+    result = manager.prepare(**upcoming, execute=simulated_execute)
+    assert swaps == [result] and manager.read_json(state_path) == result
+    assert result["active"] == f"versions/{candidate.name}"
+    assert [snapshot(path) for path in unchanged] == before
+    selected = manager.check(root, execute=simulated_execute)  # same installed launch anchor
+    assert selected["distributions"]["ewp-waveform"] == "0.10.0"
+    assert selected["python"] == str(candidate / "runtime/python/python.exe")
+    assert selected["data_root"] == str(data)
+
+
+@pytest.mark.parametrize("stage", ["artifacts-verified", "runtime-verified", "before-activation"])
+def test_quick_update_interruption_preserves_old_launch_and_never_adopts_stuck_candidate(
+    prepared: dict[str, Any], stage: str,
+) -> None:
+    manager.prepare(**prepared, execute=simulated_execute)
+    root = prepared["root"]
+    data = data_sentinels(root)
+    state = root / "installation.json"
+    before, before_data = snapshot(state), snapshot(data)
+    next_build = update_payload(prepared)
+
+    def interrupted(checkpoint: str) -> None:
+        if checkpoint == stage:
+            raise KeyboardInterrupt("injected update interruption")
+
+    with pytest.raises(KeyboardInterrupt):
+        manager.prepare(**next_build, execute=simulated_execute, checkpoint=interrupted)
+    assert snapshot(state) == before and snapshot(data) == before_data
+    selected = manager.check(root, execute=simulated_execute)
+    assert selected["python"] == str(prepared["candidate"] / "runtime/python/python.exe")
+
+    stuck = next_build["candidate"]
+    stuck_before = snapshot(stuck)
+    if stage != "artifacts-verified":
+        with pytest.raises(manager.InstallError, match="fresh candidate"):
+            manager.prepare(**next_build, execute=simulated_execute)
+    retry = update_payload(prepared)
+    assert retry["candidate"] != stuck
+    result = manager.prepare(**retry, execute=simulated_execute)
+    assert result["active"] == f"versions/{retry['candidate'].name}"
+    assert snapshot(stuck) == stuck_before and snapshot(data) == before_data
+
+
+@pytest.mark.parametrize(
+    ("version", "change", "message"),
+    [
+        ("0.6.0", None, "already installed"),
+        ("0.5.99", None, "Downgrade refused"),
+        ("0.6.1", "no consent", "consent"),
+        ("0.6.1", "stale state", "selection changed"),
+        ("0.6.1", "legacy", "Legacy launcher"),
+        ("0.6.1", "wrong data association", "Data ownership"),
+        ("0.6.1", "different launcher", "Stable launcher checksum"),
+        ("0.6.1", "corrupt reused archive", "checksum"),
+        ("0.6.1", "busy", "lifetime is active"),
+        ("0.6.1", "same candidate", "fresh inactive"),
+    ],
+)
+def test_quick_update_early_refusals_do_not_prepare_or_activate(
+    prepared: dict[str, Any], version: str, change: str | None, message: str,
+) -> None:
+    manager.prepare(**prepared, execute=simulated_execute)
+    root = prepared["root"]
+    data = data_sentinels(root)
+    new = update_payload(prepared, version)
+    if change == "no consent":
+        new["consent"] = False
+    elif change == "stale state":
+        new["update_from_sha256"] = "0" * 64
+    elif change == "legacy":
+        identity = manager.owner(root)
+        identity.pop("lifecycle")
+        identity.pop("launcher_sha256")
+        write_json(root / "owner.json", identity)
+        write_json(data / "owner.json", {**identity, "kind": manager.MAGIC + "-data"})
+        assert manager.check(root, execute=simulated_execute)["candidate"] == str(
+            prepared["candidate"]
+        )
+    elif change == "wrong data association":
+        write_json(data / "owner.json", {"kind": manager.MAGIC + "-data"})
+    elif change == "different launcher":
+        (root / "launch.ps1").write_bytes(b"not the initial stable launcher")
+    elif change == "corrupt reused archive":
+        archive = prepared["payload"] / "media.zip"
+        archive.write_bytes(b"\0" * archive.stat().st_size)  # size still matches the receipt
+    elif change == "same candidate":
+        new["candidate"] = prepared["candidate"]
+
+    before, before_data = snapshot(root), snapshot(data)
+
+    def unexpected_execution(command: list[str], cwd: Path) -> str:
+        raise AssertionError("refused Quick update must not run a subprocess")
+
+    if change == "busy":
+        with manager.lifetime(root), pytest.raises(manager.InstallError, match=message):
+            manager.prepare(**new, execute=unexpected_execution)
+    else:
+        with pytest.raises(manager.InstallError, match=message):
+            manager.prepare(**new, execute=unexpected_execution)
+    assert snapshot(root) == before and snapshot(data) == before_data
+
+
+@pytest.mark.parametrize("reason", ["dependency-only", "replace failed", "state changed"])
+def test_quick_update_refuses_failed_smoke_or_commit(
+    prepared: dict[str, Any], monkeypatch: pytest.MonkeyPatch, reason: str,
+) -> None:
+    manager.prepare(**prepared, execute=simulated_execute)
+    root = prepared["root"]
+    data = data_sentinels(root)
+    before_data = snapshot(data)
+    state = root / "installation.json"
+    expected = state.read_bytes()
+    new = update_payload(prepared)
+    execute = simulated_execute
+    error: type[Exception] = manager.InstallError
+    message = "full real setup smoke"
+
+    def checkpoint(stage: str) -> None:
+        if reason == "state changed" and stage == "before-activation":
+            state.write_bytes(expected)
+
+    if reason == "dependency-only":
+        def dependency_only(command: list[str], cwd: Path) -> str:
+            simulated_execute(command, cwd)
+            return '{"ok": true}'
+
+        execute = dependency_only
+    elif reason == "replace failed":
+        def fail_swap(source: Path, destination: Path) -> None:
+            assert source.is_file() and destination.read_bytes() == expected
+            raise PermissionError("injected replacement failure")
+
+        monkeypatch.setattr(manager.os, "replace", fail_swap)
+        error, message = PermissionError, "replacement failure"
+    else:
+        expected += b"\n"
+        message = "selection changed"
+
+    with pytest.raises(error, match=message):
+        manager.prepare(**new, execute=execute, checkpoint=checkpoint)
+    assert state.read_bytes() == expected and snapshot(data) == before_data
+    assert manager.check(root, execute=simulated_execute)["candidate"] == str(prepared["candidate"])
+
+
+@pytest.mark.parametrize("value", ["1.0", "1.01.0", "1.0.0rc1", "1.0.0+local", "1.0.0\n", 1])
+def test_quick_update_never_guesses_version_order(value: Any) -> None:
+    with pytest.raises(manager.InstallError, match="numeric version"):
+        manager.release_version(value)

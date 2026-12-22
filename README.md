@@ -6,9 +6,8 @@
 
 - Specification baseline: accepted.
 - Implementation status: FFmpeg MVP roadmap complete (code + operator runbook). Internal beta; visual QA of speech and long jobs are operator evidence, not missing commands.
-- Development version: **0.6.0**; opt-in experiment tooling adds reproducible bounded
-  CPU screening without changing normal renderer defaults, appearance or output
-  identities. Approximation experiments remain operator-assessed; see
+- Development version: **0.7.0**; internal Windows per-user setup supports
+  Quick update. Opt-in approximation experiments remain operator-assessed; see
   [the experiment contract](docs/24-experiments.md).
 - Release status: internal beta; no release candidate; no public release.
 - Initial reference: Ubuntu/WSL2; native Windows development/testing/execution is also in scope.

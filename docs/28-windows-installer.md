@@ -2,10 +2,10 @@
 
 ## Scope and trust boundary
 
-The first lifecycle adapter supports `install`, `check` and `launch` only, for
+The lifecycle adapter supports `install`, Quick update, `check` and `launch`, for
 Windows 11 x64 under a standard user account. It uses a private Python, a
 non-editable Waveform wheel, the exact selected FFmpeg/ffprobe pair and the
-existing system browser. It does not implement update, repair, rollback,
+existing system browser. It does not implement background updates, repair, rollback,
 uninstall, registry registration, shortcuts, an EXE/MSI, or public distribution.
 An already active installation is not an invitation to replace or repair it.
 The implemented command and authorization interface is in
@@ -33,6 +33,7 @@ Default roots are separate:
     versions\<unique-candidate>\   private runtime, tools and versioned controls
     owner.json                    exact product/root/installation association
     installation.json             verified active version selection
+    launch.ps1                    stable dispatcher; unchanged across update
 
 %LOCALAPPDATA%\EwP\WaveformData\
     output\                       GUI default publication parent
@@ -41,6 +42,7 @@ Default roots are separate:
     settings\                     application preferences, not visual settings
     work\                         intermediates and retained recovery data
     logs\                         private diagnostics
+    state\                        private application state
 ```
 
 Dedicated-root ownership and ancestry admission precede archive-derived writes.
@@ -58,11 +60,11 @@ exact tool identities/startup. Verification must finish before the active
 selection is published. A refusal, crash or interrupted candidate may leave an
 inactive diagnostic candidate; it must never delete prior files or user data
 or make an incomplete candidate active. This slice performs no pruning.
-If preparation is interrupted after creating its data root, that surviving root
-is not silently adopted on retry. Retain the failed candidate and logs for
+If first-install preparation is interrupted after creating its data root, that
+surviving root is not silently adopted on retry. Retain the failed candidate and logs for
 diagnosis; select a new empty program root and a new separate empty data root
-for another evaluation. Reassociation, cleanup and in-place recovery need a
-separate lifecycle task; do not delete surviving files to make setup proceed.
+for another first-install evaluation. Reassociation, cleanup and in-place recovery
+need a separate lifecycle task; do not delete surviving files to make setup proceed.
 
 The ownership/versioned-candidate/verify-before-activation pattern is informed
 by EwP Transcripts at `fb7b9a5e311ba5c47c9ed536f00aa3fa9374c899`, notably
@@ -71,6 +73,47 @@ WPF/WebView2, model, updater and removal infrastructure is not transplanted.
 Same-account private storage is not a sandbox against malicious code running as
 that account. Do not claim cryptographic publisher authentication from ownership
 markers or content hashes.
+
+## Quick update transaction
+
+The short flow follows the version-aware Transcripts entry at
+`f96a99f79c1f64ac49348616d028929ee699c8cb`: show the target and both versions,
+then run preflight and ask for explicit consent before changing files. Waveform
+reports equal as already installed and refuses downgrade, without offering
+repair, internet downloads, or alternate detected roots. Detection is scoped
+to the default root; custom installations require the exact `-Root`. Ownership,
+receipt and active runtime must match that root. Only canonical numeric release
+versions have an ordering in this adapter.
+
+Use the incoming kit's trusted authorization and the same exact local artifact
+checks as Install. Already-acquired archives and dependency wheels are reused
+only after size/SHA-256 revalidation. Inspect the active installed runtime and
+program-volume capacity before showing the interactive `UPDATE` prompt. The
+PowerShell operation lock excludes other supported operations from preflight
+through completion; the engine's lock excludes the running GUI and competing
+engine calls. At bootstrap handoff the engine must reacquire its lock, recheck
+the consented state digest and inspect the active selection before preparation.
+
+New installations mark `stable-launch-v1` in the immutable ownership association.
+The owner marker's `candidate` identifies the original install, not the current
+launch target, and its `launcher_sha256` binds the original dispatcher. Each
+activation identifies a final `versions/candidate-…` directory and binds an
+inventoried, verified receipt associated with that installation. The existing
+dispatcher checks and uses the selected candidate's private interpreter and
+manager. The installed runtime and real CPU smoke run before a single atomic
+replacement of `installation.json`. The smoke uses the new candidate's private
+`smoke` directory, inventoried with the runtime; no setup work, logs, owner
+marker changes, or other writes go into the data root on update. The prior
+launcher, owner markers and candidates stay as-is. On a pre-activation failure
+or interruption the prior launch path still selects the prior runtime. A retry
+uses a fresh candidate and leaves incomplete candidates for diagnosis.
+
+First-install-only roots (including `c39c3e4`) have no stable-launch marker: their
+original launcher and manager both require the active candidate to equal the
+owner's original one. Switching only the pointer would break launch; swapping
+the launcher/owner and pointer separately is not an atomic transaction. Quick
+update refuses these installations and never retrofits them. Use two reviewed
+builds, first installing an update-capable A and then updating to newer B.
 
 ## GUI output and unchanged CLI
 
@@ -142,7 +185,10 @@ real browser readiness and two sequential CPU renders to default and custom
 Unicode/space destinations; source immutability and schema-valid result JSON;
 duplicate launch/console stop/relaunch; offline check/launch with acquisition
 blocked; ownership/junction/case-collision/checksum/capacity refusal; interrupted
-preparation and inactive-candidate restart; all user-data sentinels unchanged;
-measured candidate/cache/work/peak allocations and approved budgets. Capture
+preparation and inactive-candidate restart; A→B update from distinct reviewed kits
+with default and explicit custom roots; equal-version, downgrade, cancellation,
+busy, legacy, corrupt-cache and interrupted-update refusal; unchanged launcher,
+owner markers, and all user-data sentinels; same launch path after failure and
+success; measured candidate/cache/work/peak allocations and approved budgets. Capture
 OS/build/account/browser, exact artifact and source hashes, commands, exit
 codes and before/after state. No native Windows result is inferred from Linux.

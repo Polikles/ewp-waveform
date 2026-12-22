@@ -1,6 +1,6 @@
-# First internal Windows setup adapter
+# Internal Windows setup adapter
 
-Supported operations: `Install`, `Check`, `Launch`, through
+Supported operations: `Install`, `QuickUpdate`, `Check`, `Launch`, through
 `Install-Waveform.ps1` (Windows PowerShell 5.1 syntax). This source has Linux
 logic/installed-wheel tests; PowerShell and native Windows qualification are
 pending. Commands below document the implemented interface, not a claim they
@@ -9,7 +9,7 @@ were executed on Windows. Do not bypass execution policy, SmartScreen or AV.
 Read [the lifecycle and data contract](../docs/28-windows-installer.md) and
 [the dependency/compliance inventory](../docs/27-installed-runtime.md) first.
 No system Python/Git/Node/uv, elevation, global PATH change, browser download,
-updater, repair, rollback or removal is part of this adapter.
+background updater, repair, rollback or removal is part of this adapter.
 
 ## Explicit payload preparation and authorization
 
@@ -20,7 +20,8 @@ ordinary check, launch, GUI readiness and render never acquire anything.
 The operator/reviewer must independently approve the exact internal evaluation
 build, chosen pins and trusted delivery channel. `evaluation-authorization.schema.json`
 describes the required receipt; setup never creates or approves an instance.
-Keep `windows-runtime-manifest.json` unchanged, including
+Do not edit the reviewed kit's `windows-runtime-manifest.json`. Each kit binds
+the exact embedded `uv.lock` and dependency pins. Preserve the gate values
 `redistribution_approved: false` and `native_windows_qualification: not-run`.
 An internal evaluation receipt is not a redistribution or native acceptance
 waiver, product signing identity, or approval of measured Windows disk budgets.
@@ -70,10 +71,11 @@ Root     = %LOCALAPPDATA%\EwP\Waveform
 DataRoot = %LOCALAPPDATA%\EwP\WaveformData
 ```
 
-Even an empty pre-existing root is refused. No existing installation or surviving
-data is adopted, reset or removed. A failed/interrupted preparation remains
-inactive and retained. Inspect it and its logs; another evaluation needs new
-empty program AND data roots. In-place recovery/reassociation is a later task.
+Even an empty pre-existing root is refused for `Install`. No existing installation
+or surviving data is adopted, reset or removed. If first installation fails after
+creating either root, inspect the inactive candidate and use new dedicated program
+AND data roots for another first installation. In-place recovery/reassociation is
+not supported.
 
 After a verified activation, these commands use the existing private runtime:
 
@@ -95,10 +97,49 @@ and waits for active jobs rather than killing them. No installer process detache
 silently or announces a successful GUI render merely because it started a child.
 Missing/corrupt dependencies require diagnosis, not automatic downloads.
 
-Setup success means the unique final-path candidate was verified, including
-installed imports/resources/tool startup and a two-job real synthetic CPU
-render/probe/decoded-alpha/result smoke, before the no-clobber active selection
-was published. It is not complete clean-Windows/browser/owner acceptance.
+## Quick update an existing managed installation
+
+Finish any active jobs and close the visible GUI service with Ctrl+C. From the
+**newer** reviewed kit, using its own approval and application wheel:
+
+```powershell
+.\Install-Waveform.ps1 -Mode QuickUpdate `
+    -PayloadDirectory 'C:\Users\YOUR_ACCOUNT\Downloads\Waveform payloads' `
+    -Authorization 'C:\Users\YOUR_ACCOUNT\Downloads\approved-new-evaluation.json' `
+    -AuthorizationSha256 'EXACT_64_LOWERCASE_HEX_DIGEST_FROM_TRUSTED_CHANNEL'
+```
+
+Without `-Root`, only `%LOCALAPPDATA%\EwP\Waveform` is checked. For any custom
+installation add its exact `-Root`, e.g. `-Root 'D:\Private apps\Waveform Łódź'`.
+No drive, registry, sibling directory or checkout scan is performed. The
+recorded data root is used as-is; do not pass `-DataRoot` or `-Consent`.
+
+Quick update shows the managed program location, installed version and incoming
+version. A matching version reports **already installed** (no repair); an older
+kit is refused (no downgrade). This internal adapter accepts only canonical
+numeric `major.minor.patch` versions. For an eligible newer kit, preflight
+checks the prior installed runtime, approved local payloads, and program-volume
+capacity. Reuse an existing dependency archive or wheel only if its exact
+filename, size and SHA-256 match the incoming kit. No download is started.
+Type `UPDATE` at the prompt to proceed; anything else cancels without writes.
+
+The newer runtime is prepared at a new final version path. Only after verifying
+installed imports, resources, tools and a real two-job CPU render/probe/
+decoded-alpha/result smoke does setup publish the active selection. Smoke output
+and its receipt stay inside that candidate. Quick update does not write to the
+associated data tree, change either owner marker, rewrite `launch.ps1`, or prune
+the old version. Use the same `launch.ps1` to launch the new runtime. On an
+interrupted/failed pre-activation attempt, that path still launches the old
+version; retrying prepares a different candidate, not an overwrite of the failed
+one. Retention is not a rollback command.
+
+The original first-install-only kit (including `c39c3e4`) is **not** an eligible
+update base. Its launcher and manager are pinned to its original candidate, and
+changing the active pointer alone would break launch. There is no launcher or
+ownership retrofit. Keep the legacy installation intact; for an A→B evaluation
+first install an update-capable A in fresh dedicated program and data roots.
+
+Setup success is not complete clean-Windows/browser/owner acceptance.
 Native DLL loading, PowerShell semantics, NTFS paths/SIDs/reparse/locking,
 interruptions and measured allocations still need the clean Windows VM gates.
 

@@ -2,8 +2,9 @@
 
 Use this after `Instructions/install.md`. Technical architecture stays in `docs/`. This file is how to run the tool on real audio without changing code.
 
-**Status:** accepted internal MVP baseline extended by development version 0.6.0,
-checkout-based delivery only. The opt-in refined ribbon now uses mapping7 with
+**Status:** accepted internal MVP baseline extended by development version 0.7.0.
+The checkout workflow below is separate from the [internal Windows installer](../installer/README.md).
+The opt-in refined ribbon now uses mapping7 with
 selectable appearance, reflection/horizon and dark/light-background foreground
 controls; Moving mouth remains a separate revision4 style. Legacy CLI defaults
 are unchanged and remain limited versus the Iuris et Logos boards. There is no
@@ -319,7 +320,8 @@ or unreviewed historical evidence; cleanup needs explicit selection and authorit
 ### Development versions and repository maintenance
 
 `pyproject.toml`, package `__version__`, the editable package in `uv.lock`, CLI and
-new results/examples must agree. Current development version is 0.6.0: a portable
+new results/examples must agree. Development version 0.7.0 adds internal Windows
+Quick update; evaluation is not native Windows qualification. Version 0.6.0 introduced a portable
 single-command WSL/native Windows experiment driver, independent backend execution
 qualification and an explicit opt-in CPU-oracle/CUDA finishing prototype. No
 production rendering/default/appearance promotion follows. The earlier0.5.0

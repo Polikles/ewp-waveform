@@ -2,13 +2,19 @@
 
 ## Unreleased
 
+### Internal Windows evaluation baseline A (0.7.0)
+
+- Add Quick update using reviewed local payloads, verify the next version at its
+  final path, then switch the active selection under the existing lifetime lock.
+  Preserve WaveformData byte-for-byte, separate from setup diagnostics.
+
 - Add the first internal Windows 11 x64 per-user PowerShell installer slice:
   explicit setup, read-only dependency check and offline private-runtime launch,
   final-path version candidates and verification before activation. Separate
   writable WaveformData folders from versioned application files. Offer a fresh
   installed-GUI output child without changing CLI output defaults; preserve
-  readable Unicode preset filenames and existing visual identities. Update,
-  repair, rollback, removal, redistribution approval and native Windows
+  readable Unicode preset filenames and existing visual identities. Repair,
+  rollback, removal, redistribution approval and native Windows
   qualification remain outside this slice. See docs/28-windows-installer.md.
 
 - Support non-editable installed runtime entry points from unrelated directories:
