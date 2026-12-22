@@ -6,6 +6,8 @@
 
 - Fix Windows installation with the pinned CPython archive by honoring the
   first NUL terminator in USTAR name and prefix fields.
+- Reinstall the bundled pip wheel offline during Windows setup so launcher
+  paths and package hashes match the final private runtime during rendering.
 - Add an ordered same-style browser queue using the saved sequential CPU / ProRes
   4444 / ribbon-lut recipe. Keep the two-entry mixed-style and CLI interfaces.
   Include per-entry log paths and verify the production recipe in the setup smoke.

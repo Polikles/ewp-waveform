@@ -267,7 +267,13 @@ def unzip(archive: Path, destination: Path, *, extract: bool = True) -> list[str
         return names
 
 
-def verify_bootstrapped_python(candidate: Path, archive: Path, pin: dict[str, Any]) -> None:
+def verify_bootstrapped_python(
+    candidate: Path, archive: Path, pin: dict[str, Any]
+) -> tuple[Path, str]:
+    """Verify the extracted interpreter and return its archived ensurepip wheel and hash."""
+    pip_version = pin["bundled_acquisition_tool"]["version"]
+    pip_member = f"python/Lib/ensurepip/_bundled/pip-{pip_version}-py3-none-any.whl"
+    bundled_pip = None
     with tarfile.open(archive, "r:gz") as source:
         members = source.getmembers()
         if any(not m.isfile() and not m.isdir() for m in members):
@@ -295,6 +301,8 @@ def verify_bootstrapped_python(candidate: Path, archive: Path, pin: dict[str, An
                 actual = checksum.hexdigest()
             if not target.is_file() or digest(target) != actual:
                 raise InstallError(f"Bootstrap member mismatch: {member.name}")
+            if member.name == pip_member:
+                bundled_pip = (target, actual)
             expected.add(member.name)
         actual_files = {
             p.relative_to(candidate / "runtime").as_posix()
@@ -305,6 +313,9 @@ def verify_bootstrapped_python(candidate: Path, archive: Path, pin: dict[str, An
             raise InstallError("Unexpected bootstrap runtime file inventory")
     if digest(candidate / "runtime" / pin["executable_relative_path"]) != pin["executable_sha256"]:
         raise InstallError("Private Python executable identity mismatch")
+    if bundled_pip is None:
+        raise InstallError("Private Python archive lacks the pinned ensurepip wheel")
+    return bundled_pip
 
 
 def wheel_identity(path: Path, pin: dict[str, Any]) -> None:
@@ -614,10 +625,14 @@ def _prepare(
         if not re.fullmatch("[0-9a-f]{64}", str(expected)) or digest(installed) != expected:
             raise InstallError(f"Trusted {label} control digest mismatch")
     checkpoint("artifacts-verified")
-    verify_bootstrapped_python(
+    pip_wheel, pip_hash = verify_bootstrapped_python(
         candidate, payload / manifest["private_python"]["filename"], manifest["private_python"]
     )
     checkpoint("python-verified")
+    # The standalone build strips pip launchers but still lists them in RECORD.
+    # Install its verified bundled wheel at the final path to regenerate both.
+    pip_version = manifest["private_python"]["bundled_acquisition_tool"]["version"]
+    wheel_identity(pip_wheel, {"name": "pip", "version": pip_version})
     wheels = [*manifest["runtime_wheels"], auth["application_wheel"]]
     for pin in wheels:
         wheel_identity(payload / pin["filename"], pin)
@@ -655,11 +670,10 @@ def _prepare(
     scratch = candidate / "setup-work"
     scratch.mkdir()
     requirements = scratch / "requirements.txt"
+    packages = [(payload / p["filename"], p["sha256"]) for p in wheels]
+    packages.append((pip_wheel, pip_hash))
     requirements.write_text(
-        "\n".join(
-            f"{(payload / p['filename']).as_uri()} --hash=sha256:{p['sha256']}" for p in wheels
-        )
-        + "\n",
+        "".join(f"{path.as_uri()} --hash=sha256:{sha}\n" for path, sha in packages),
         encoding="utf-8",
     )
     checkpoint("before-offline-install")
@@ -675,6 +689,7 @@ def _prepare(
             "install",
             "--no-index",
             "--no-deps",
+            "--force-reinstall",
             "--require-hashes",
             "--only-binary=:all:",
             "--no-compile",
@@ -690,7 +705,7 @@ def _prepare(
         "data_root": str(data),
         "python": str(python),
         "python_version": manifest["private_python"]["version"],
-        "pip_version": manifest["private_python"]["bundled_acquisition_tool"]["version"],
+        "pip_version": pip_version,
         "ffmpeg": str(bin_dir / "ffmpeg.exe"),
         "ffprobe": str(bin_dir / "ffprobe.exe"),
         "media_build": media["build_version"],

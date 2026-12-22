@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import csv
 import importlib.util
 import io
 import json
+import os
 import shutil
 import stat
+import subprocess
 import tarfile
 import uuid
 import zipfile
@@ -52,8 +55,17 @@ def wheel(
         archive.writestr(dist + "/WHEEL", f"Wheel-Version: 1.0\nTag: {tag}\n")
 
 
+@pytest.fixture(scope="module")
+def owner_sid() -> str:
+    if os.name != "nt":
+        return "synthetic-test-sid"
+    whoami = Path(os.environ["SYSTEMROOT"]) / "System32/whoami.exe"
+    output = subprocess.check_output([whoami, "/user", "/fo", "csv", "/nh"])
+    return next(csv.reader([output.decode("ascii", errors="replace")]))[1]
+
+
 @pytest.fixture
-def prepared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+def prepared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, owner_sid: str) -> dict[str, Any]:
     # Evidence paths on this Linux host are much deeper than supported native
     # roots. Test the 240-unit path gate separately; do not bypass it in CLI.
     monkeypatch.setattr(manager, "MAX_PATH_UNITS", 4096)
@@ -74,18 +86,22 @@ def prepared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         "data_root": str(data),
         "installation_id": str(uuid.uuid4()),
         "candidate": candidate.name,
-        "owner_sid": "synthetic-test-sid",
+        "owner_sid": owner_sid,
         "lifecycle": manager.LIFECYCLE,
         "launcher_sha256": manager.digest(root / "launch.ps1"),
     }
     write_json(root / "owner.json", identity)
     python = candidate / "runtime/python/python.exe"
     python.write_bytes(b"synthetic nonexecutable Python test payload")
+    pip_wheel = python.parent / "Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl"
+    pip_wheel.parent.mkdir(parents=True)
+    wheel(pip_wheel, "pip", "26.3")
     python_archive = payload / "private-python.tar.gz"
     with tarfile.open(python_archive, "w:gz", format=tarfile.USTAR_FORMAT) as archive:
-        info = tarfile.TarInfo("python/python.exe")
-        info.size = python.stat().st_size
-        archive.addfile(info, io.BytesIO(python.read_bytes()))
+        for path in (python, pip_wheel):
+            info = tarfile.TarInfo(path.relative_to(candidate / "runtime").as_posix())
+            info.size = path.stat().st_size
+            archive.addfile(info, io.BytesIO(path.read_bytes()))
     media_archive = payload / "media.zip"
     with zipfile.ZipFile(media_archive, "w") as archive:
         for name in ("ffmpeg.exe", "ffprobe.exe"):
@@ -96,8 +112,8 @@ def prepared(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     manifest = json.loads((ROOT / "installer/windows-runtime-manifest.json").read_text())
     manifest["private_python"] = pin(
         python_archive,
-        archive_member_count=1,
-        archive_expanded_regular_file_bytes=python.stat().st_size,
+        archive_member_count=2,
+        archive_expanded_regular_file_bytes=python.stat().st_size + pip_wheel.stat().st_size,
         executable_relative_path="python/python.exe",
         executable_sha256=manager.digest(python),
         version="3.12.16",
@@ -293,21 +309,43 @@ def test_bootstrap_rehashes_copied_controls_before_private_python_execution() ->
         assert copied < admitted < invoked
 
 
-def test_roots_refuse_overlap_case_alias_checkout_and_symlinks(tmp_path: Path) -> None:
+def test_roots_refuse_overlap_case_alias_and_checkout(tmp_path: Path) -> None:
     for root, data in (
         (tmp_path / "app", tmp_path / "APP"),
         (tmp_path / "app", tmp_path / "app/data"),
     ):
         with pytest.raises(manager.InstallError):
             manager.validate_roots(root, data)
-    real, linked = tmp_path / "real", tmp_path / "linked"
+    real = tmp_path / "real"
     real.mkdir()
-    linked.symlink_to(real, target_is_directory=True)
-    with pytest.raises(manager.InstallError, match="Link"):
-        manager.safe_root(linked / "child")
     (real / ".git").write_text("gitdir: fixture")
     with pytest.raises(manager.InstallError, match="checkout"):
         manager.safe_root(real / "child")
+
+
+def test_root_refuses_symlink(tmp_path: Path) -> None:
+    real, linked = tmp_path / "real", tmp_path / "linked"
+    real.mkdir()
+    try:
+        linked.symlink_to(real, target_is_directory=True)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) == 1314:
+            pytest.skip("Windows account lacks symlink creation privilege")
+        raise
+    with pytest.raises(manager.InstallError, match="Link"):
+        manager.safe_root(linked / "child")
+
+
+def test_reinstall_pip_from_verified_runtime_wheel(prepared: dict[str, Any]) -> None:
+    def inspect_install(command: list[str], cwd: Path) -> str:
+        if "--no-index" in command:
+            assert "--force-reinstall" in command and "--require-hashes" in command
+            pip = cwd.parent / "runtime/python/Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl"
+            requirements = (cwd / "requirements.txt").read_text(encoding="utf-8").splitlines()
+            assert f"{pip.as_uri()} --hash=sha256:{manager.digest(pip)}" in requirements
+        return simulated_execute(command, cwd)
+
+    manager.prepare(**prepared, execute=inspect_install)
 
 
 def test_final_path_activation_and_read_only_check(prepared: dict[str, Any]) -> None:
@@ -426,8 +464,11 @@ def test_injected_pyc_and_missing_lock_refused_without_repair(prepared: dict[str
     assert not lock.exists()
 
 
-def test_bootstrap_member_identity_rechecked(prepared: dict[str, Any]) -> None:
-    (prepared["candidate"] / "runtime/python/python.exe").write_bytes(b"unexpected bytes")
+@pytest.mark.parametrize(
+    "member", ["python.exe", "Lib/ensurepip/_bundled/pip-26.3-py3-none-any.whl"]
+)
+def test_bootstrap_member_identity_rechecked(prepared: dict[str, Any], member: str) -> None:
+    (prepared["candidate"] / "runtime/python" / member).write_bytes(b"unexpected bytes")
     with pytest.raises(manager.InstallError, match="Bootstrap member"):
         manager.prepare(**prepared, execute=simulated_execute)
 
@@ -451,8 +492,6 @@ def test_atomic_activation_never_clobbers(tmp_path: Path) -> None:
 
 
 def test_cli_rejects_non_native_execution_without_writes(tmp_path: Path) -> None:
-    import os
-
     if os.name == "nt":
         pytest.skip("Linux/WSL refusal fixture")
     root = tmp_path / "program"
@@ -580,9 +619,7 @@ def update_payload(prepared: dict[str, Any], version: str = "0.10.0") -> dict[st
     (candidate / "runtime/python").mkdir(parents=True)
     manifest = manager.read_json(prepared["manifest_path"])
     with tarfile.open(prepared["payload"] / manifest["private_python"]["filename"]) as source:
-        python = source.extractfile("python/python.exe")
-        assert python is not None
-        (candidate / "runtime/python/python.exe").write_bytes(python.read())
+        source.extractall(candidate / "runtime", filter="data")
     auth = manager.read_json(prepared["authorization_path"])
     auth.update(build_id="update-fixture", source_revision="b" * 40)
     for key, filename in (("manager", "manager.py"), ("bootstrap", "Install-Waveform.ps1")):

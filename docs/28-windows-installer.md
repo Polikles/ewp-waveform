@@ -66,6 +66,13 @@ diagnosis; select a new empty program root and a new separate empty data root
 for another first-install evaluation. Reassociation, cleanup and in-place recovery
 need a separate lifecycle task; do not delete surviving files to make setup proceed.
 
+The pinned Windows CPython archive contains pip metadata that references
+absent launchers and different distlib executable hashes. After checking every
+extracted member, setup reinstalls the exact pip wheel from the archive's
+`Lib/ensurepip/_bundled` directory in the same offline, hash-checked transaction
+as the application wheels. This generates launchers and RECORD entries for
+the final private path. Render preflight verifies the resulting files.
+
 The ownership/versioned-candidate/verify-before-activation pattern is informed
 by EwP Transcripts at `fb7b9a5e311ba5c47c9ed536f00aa3fa9374c899`, notably
 `installer/manager.py` root checks and final-path releases. Its speech/GPU,
