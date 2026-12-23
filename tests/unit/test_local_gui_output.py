@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from threading import Thread
 from types import SimpleNamespace
@@ -82,7 +83,8 @@ def test_default_then_custom_exact_root_real_queue(tmp_path: Path) -> None:
     controller.wait(10)
     assert Path(default).is_dir()  # Production alone claims the child exclusively.
     assert [job["state"] for job in controller.snapshot()["jobs"]] == ["FAILED", "FAILED"]
-    custom = tmp_path / " Własny żółć " / " dokładny wynik "
+    trailing = "" if sys.platform == "win32" else " "
+    custom = tmp_path / (" Własny żółć" + trailing) / (" dokładny wynik" + trailing)
     selected["output_root"] = str(custom)
     accepted = controller.start(selected)
     controller.wait(10)
@@ -152,14 +154,17 @@ def test_raced_queue_root_is_never_reused_or_relocated(
     selected = payload(tmp_path)
     destination = Path(controller.output_suggestion()["output_root"])
     selected["output_root"] = str(destination)
-    original_main = production.main
+    original_run = production.run_queue
 
-    def raced_main(argv: list[str], *, observer: production.Observer | None = None) -> int:
+    def raced_run(
+        args: Any, jobs: list[production.RenderEntry], *,
+        observer: production.Observer | None = None,
+    ) -> int:
         destination.mkdir()
         (destination / "unmanaged").write_bytes(b"sentinel")
-        return original_main(argv, observer=observer)
+        return original_run(args, jobs, observer=observer)
 
-    monkeypatch.setattr(production, "main", raced_main)
+    monkeypatch.setattr(production, "run_queue", raced_run)
     controller.start(selected)
     controller.wait(10)
     state = controller.snapshot()

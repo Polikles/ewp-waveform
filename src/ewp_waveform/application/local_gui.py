@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import stat
 import sys
 import threading
@@ -24,9 +25,7 @@ from ewp_waveform.config.filenames import (
     suggested_name,
     validate_windows_path,
 )
-from ewp_waveform.config.load import list_presets
-
-MAX_SAME_STYLE_INPUTS = 32
+from ewp_waveform.config.load import list_presets, load_preset
 
 
 class BusyError(RuntimeError):
@@ -61,6 +60,7 @@ class ExecutionOptions:
 class GUIJob:
     audio: str
     preset: str
+    color: str | None = None
     state: str = "QUEUED"
     error: str = ""
     mov: str = ""
@@ -127,7 +127,6 @@ class LocalGUIController:
         self._fenced = False
         self._error = ""
         self._jobs: list[GUIJob] = []
-        self._same_style = False
         self._output_root = ""
         self._worker: threading.Thread | None = None
         self._finished = threading.Event()
@@ -149,7 +148,7 @@ class LocalGUIController:
 
     def output_suggestion(self, first: str = "iuris-ribbon-refined",
                           second: str = "iuris-moving-mouth", *,
-                          same_style: bool = False) -> dict[str, str]:
+                          same_style: bool = False, queue: bool = False) -> dict[str, str]:
         """Offer a fresh uncreated child, with no writes or fallback destination."""
         if not same_style and (first not in self._presets or second not in self._presets):
             raise ValueError("select built-in presets for the output suggestion")
@@ -161,6 +160,8 @@ class LocalGUIController:
             raise ValueError("configured data output parent is unavailable; no fallback selected")
         existing = {collision_key(p.name) for p in parent.iterdir()}
         style = production.PRESET.stem if same_style else f"{first} + {second}"
+        if queue:
+            style = "Waveform"
         for _ in range(32):
             # The random queue ID is storage metadata, never a render signature.
             label = f"{style} -- {uuid4().hex[:12]}"
@@ -172,6 +173,16 @@ class LocalGUIController:
 
     def presets(self) -> list[str]:
         return sorted(self._presets)
+
+    def catalog(self) -> dict[str, Any]:
+        return {
+            "presets": self.presets(),
+            "baseline": production.PRESET.stem,
+            "colors": {
+                name: load_preset(str(path)).waveform.color for name, path in self._presets.items()
+            },
+            "native_picker": os.name == "nt",
+        }
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
@@ -195,25 +206,33 @@ class LocalGUIController:
             # Missing/unreadable/invalid audio is entry-local in production.
             if same_style:
                 sources = payload["audio"]
-                if not isinstance(sources, list) or not 1 <= len(sources) <= MAX_SAME_STYLE_INPUTS:
-                    raise ValueError(f"select 1 to {MAX_SAME_STYLE_INPUTS} audio paths")
+                if not isinstance(sources, list) or not sources:
+                    raise ValueError("select at least one audio path")
                 jobs = [
                     GUIJob(str(_absolute(source, "audio")), production.PRESET.stem)
                     for source in sources
                 ]
             elif fields == {"jobs", "output_root"}:
                 entries = payload["jobs"]
-                if not isinstance(entries, list) or len(entries) != 2:
-                    raise ValueError("select exactly two jobs")
+                if not isinstance(entries, list) or not entries:
+                    raise ValueError("select at least one job")
                 jobs = []
                 for entry in entries:
-                    if not isinstance(entry, dict) or set(entry) != {"audio", "preset"}:
-                        raise ValueError("each job requires audio and preset only")
+                    if not isinstance(entry, dict) or set(entry) - {"color"} != {"audio", "preset"}:
+                        raise ValueError("each job requires audio, preset and optional color")
                     source = _absolute(entry["audio"], "audio")
                     preset = entry["preset"]
                     if not isinstance(preset, str) or preset not in self._presets:
                         raise ValueError("select a built-in preset name")
-                    jobs.append(GUIJob(str(source), preset))
+                    color = None
+                    if "color" in entry:
+                        value = entry["color"]
+                        if not isinstance(value, str) or not re.fullmatch(
+                            r"#[a-fA-F0-9]{6}", value
+                        ):
+                            raise ValueError("color must be #RRGGBB")
+                        color = value.upper()
+                    jobs.append(GUIJob(str(source), preset, color))
             else:
                 raise ValueError("expected jobs or audio, and output_root only")
             root = _absolute(payload["output_root"], "output_root")
@@ -226,7 +245,6 @@ class LocalGUIController:
             for job in jobs:
                 outside_git([root], Path(job.audio))
             self._jobs = jobs
-            self._same_style = same_style
             self._output_root = str(root)
             self._error = ""
             self._busy = True
@@ -346,18 +364,20 @@ class LocalGUIController:
     def _run(self) -> None:
         try:
             with self._lock:
-                if self._same_style:
-                    argv = [arg for job in self._jobs for arg in ("--audio", job.audio)]
-                else:
-                    argv = [
-                        arg
-                        for job in self._jobs
-                        for arg in ("--job", job.audio, str(self._presets[job.preset]))
-                    ]
-                argv.extend(("--output-root", self._output_root))
+                entries = [
+                    production.RenderEntry(
+                        Path(job.audio),
+                        None if job.preset == production.PRESET.stem
+                        else str(self._presets[job.preset]),
+                        job.color,
+                    )
+                    for job in self._jobs
+                ]
+                argv = ["--output-root", self._output_root]
                 argv.extend(self._options.argv())
                 argv.extend(self._extra_options)
-            code = production.main(argv, observer=self._observe)
+            args = production.parser(embedded=True).parse_args(argv)
+            code = production.run_queue(args, entries, observer=self._observe)
             with self._lock:
                 if code not in (0, 2, 6):
                     raise RuntimeError(f"unexpected production exit code: {code}")

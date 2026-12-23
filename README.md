@@ -49,8 +49,9 @@ this checkout:
 ```
 
 Open the complete loopback URL printed in the terminal if the browser does not
-open automatically. Choose two local audio files with individual presets, or
-an ordered list for the shared Refined Ribbon production style. Choose a new
+open automatically. Use **Add files** to select multiple WAV/MP3 files or
+**Add another** for one. Each entry starts with the approved Refined Ribbon
+production preset and accepts its own style and waveform color. Choose a new
 output directory. Start the sequential CPU queue and keep the service running
 until it finishes. Each entry shows its state, logs and validated MOV/JSON paths
 or error. No audio is uploaded. Use `--no-browser` for manual opening and

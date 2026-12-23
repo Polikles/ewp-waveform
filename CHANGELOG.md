@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Replace separate browser queues with one ordered list. Add Windows single and
+  multi-selection by path, local folder checkboxes, PL/EN controls, shared defaults
+  and per-file preset and color choices. The approved Refined Ribbon preset
+  retains CPU ribbon-lut in mixed queues. The CLI contract is unchanged.
+- Decode FFprobe output as UTF-8 on Windows, including paths containing Polish letters.
+
 ### Internal Windows evaluation build B (0.8.0)
 
 - Fix Windows installation with the pinned CPython archive by honoring the

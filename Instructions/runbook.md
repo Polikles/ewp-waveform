@@ -31,8 +31,11 @@ The service binds only to `127.0.0.1`. Open the complete terminal URL, including
 its session-token fragment. `--no-browser` disables automatic opening;
 `--port 8766` selects another loopback port. In the interface:
 
-1. Browse to two local WAV/MP3 files (or paste absolute paths).
-2. Choose an existing built-in visual preset independently for each entry.
+1. Use **Add files** for a multi-selection or **Add another** for one WAV/MP3.
+   The Windows picker returns paths only. **Browse folders** also supports
+   checkboxes and selecting all recordings in a directory.
+2. Set defaults before adding files or apply them to all queued entries.
+   Change style or color per row and reorder with the arrows before starting.
 3. Choose an existing parent and a NEW output folder name, or paste a fresh
    absolute directory path. Do not select an existing output tree.
 4. Start the sequential CPU render. Watch each entry's queued/running/final state.
@@ -42,9 +45,10 @@ its session-token fragment. `--no-browser` disables automatic opening;
    safe and does not cancel the queue; reopen the same URL to see its state.
    This first slice has no cancellation, persistent history or automatic retries.
 
-This adapts the explicit `--job AUDIO PRESET` production queue below, not the
-saved `--audio` ribbon-lut shortcut. Entries default to serial CPU/non-LUT with
-unchanged preset appearance. Recoverable input failures preserve successful
+The approved GUI default is `iuris-ribbon-refined-production`. Its saved CPU
+`ribbon-lut` policy applies even alongside other styles. Other GUI presets use
+serial CPU without LUT. The CLI flags below retain their own policies.
+Recoverable input failures preserve successful
 siblings. Global resource/supervision/evidence/storage failures fence dispatch.
 Each run needs a fresh root; logs remain in its `logs/01`, `logs/02` directories.
 Read the [technical decisions and limitations](../docs/26-local-gui.md).

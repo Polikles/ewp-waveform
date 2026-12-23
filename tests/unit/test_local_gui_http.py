@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import http.client
 import json
+import sys
 from collections.abc import Iterator
 from pathlib import Path
 from threading import Event, Thread
@@ -12,9 +13,10 @@ from urllib.parse import quote
 
 import pytest
 
-from ewp_waveform import gui
+from ewp_waveform import gui, native_picker
 from ewp_waveform.application import production_render as production
 from ewp_waveform.application.local_gui import LocalGUIController
+from ewp_waveform.native_picker import _parse_selection
 
 
 @pytest.fixture
@@ -124,6 +126,84 @@ def test_exact_static_whitelist(
         assert request(server, path)[0] == 404
 
 
+def test_native_picker_only_returns_paths_and_requires_token(
+    server: gui.LocalGUIServer, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    paths = [rf"D:\Łódź\odcinek {i}.wav" for i in range(53)]
+    calls = []
+
+    def pick(*, multiple: bool) -> list[str]:
+        calls.append(multiple)
+        return paths if multiple else paths[:1]
+
+    monkeypatch.setattr(gui, "pick_audio", pick)
+
+    def post(data: object, auth: bool = True) -> tuple[int, dict[str, str], bytes]:
+        return request(
+            server, "/api/pick-audio", method="POST", auth=auth,
+            body=json.dumps(data).encode(), headers={"Content-Type": "application/json"},
+        )
+
+    assert post({"multiple": True}, auth=False)[0] == 403
+    for data in ({}, {"multiple": 1}, {"multiple": True, "path": "x"}, ["x"]):
+        assert post(data)[0] == 400
+    with server.picker_lock:
+        assert post({"multiple": True})[0] == 409
+    assert not calls
+    for multiple in (True, False):
+        status, _, body = post({"multiple": multiple})
+        assert status == 200 and json.loads(body) == {"paths": paths if multiple else paths[:1]}
+    assert calls == [True, False]
+    assert _parse_selection(json.dumps(paths), True) == paths
+    assert _parse_selection("[]", False) == []
+    for invalid in (paths, ["relative.wav"], [r"D:\audio.txt"], [3], "file.wav"):
+        with pytest.raises(ValueError):
+            _parse_selection(json.dumps(invalid), False)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows desktop adapter")
+def test_powershell_winforms_with_controlled_selection(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Exercise the actual Windows PowerShell, WinForms configuration, JSON and UTF-8
+    # transport without requiring interaction with a live modal dialog in CI.
+    script = native_picker._DIALOG.replace(
+        "$dialog.ShowDialog()", "[System.Windows.Forms.DialogResult]::OK",
+    ).replace(
+        "@($dialog.FileNames)",
+        r"@(1..$(if ($dialog.Multiselect) { 53 } else { 1 }) | "
+        r"ForEach-Object { 'D:\Łódź\źródło ' + $_ + '.wav' })",
+    )
+    monkeypatch.setattr(native_picker, "_DIALOG", script)
+    paths = [rf"D:\Łódź\źródło {i}.wav" for i in range(1, 54)]
+    assert native_picker.pick_audio(multiple=False) == paths[:1]
+    assert native_picker.pick_audio(multiple=True) == paths
+    monkeypatch.setattr(native_picker, "_DIALOG", native_picker._DIALOG.replace(
+        "[System.Windows.Forms.DialogResult]::OK", "[System.Windows.Forms.DialogResult]::Cancel", 1,
+    ))
+    assert native_picker.pick_audio(multiple=True) == []
+
+
+def test_long_unicode_backlog_is_metadata_only(
+    server: gui.LocalGUIServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    jobs = [
+        {"audio": str(tmp_path / ("ł" * 60 + f" {i}.wav")), "preset": production.PRESET.stem}
+        for i in range(53)
+    ]
+    body = json.dumps({"jobs": jobs, "output_root": str(tmp_path / "out")}).encode()
+    assert len(body) > 16 * 1024
+
+    def refuse(*args: object) -> None:
+        raise ValueError("input unavailable: controlled refusal")
+
+    monkeypatch.setattr(production, "_render_one", refuse)
+    status, _, data = request(
+        server, "/api/start", method="POST", body=body,
+        headers={"Content-Type": "application/json"},
+    )
+    assert status == 202
+    assert [job["audio"] for job in json.loads(data)["jobs"]] == [j["audio"] for j in jobs]
+
+
 def test_browse_and_builtin_presets(server: gui.LocalGUIServer, tmp_path: Path) -> None:
     status, _, body = request(server, "/api/browse?path=")
     assert status == 200 and json.loads(body)["path"] == str(Path.home().resolve())
@@ -140,6 +220,9 @@ def test_browse_and_builtin_presets(server: gui.LocalGUIServer, tmp_path: Path) 
     assert request(server, "/api/browse?path=" + quote(str(tmp_path / "missing")))[0] == 400
     status, _, body = request(server, "/api/presets")
     assert status == 200 and "iuris-moving-mouth" in json.loads(body)["presets"]
+    catalog = json.loads(body)
+    assert catalog["baseline"] == production.PRESET.stem
+    assert catalog["colors"][catalog["baseline"]] == "#C7E6EC"
 
 
 @pytest.mark.parametrize("body,headers,expected", [
@@ -149,7 +232,8 @@ def test_browse_and_builtin_presets(server: gui.LocalGUIServer, tmp_path: Path) 
     (b"\xff", {"Content-Type": "application/json"}, 400),
     (b"[]", {"Content-Type": "application/json"}, 400),
     (b"{}", {"Content-Type": "application/json", "Transfer-Encoding": "chunked"}, 400),
-    (b"x" * (gui.MAX_REQUEST_BYTES + 1), {"Content-Type": "application/json"}, 413),
+    (b"x", {"Content-Type": "application/json", "Content-Length": str(gui.MAX_REQUEST_BYTES + 1)},
+     413),
 ])
 def test_mutation_body_contract(
     server: gui.LocalGUIServer, body: bytes, headers: dict[str, str], expected: int

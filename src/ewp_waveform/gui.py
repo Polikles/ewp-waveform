@@ -8,6 +8,7 @@ import json
 import secrets
 import socket
 import sys
+import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -20,8 +21,9 @@ from ewp_waveform.application.local_gui import (
     LocalGUIController,
     browse,
 )
+from ewp_waveform.native_picker import pick_audio
 
-MAX_REQUEST_BYTES = 16 * 1024
+MAX_REQUEST_BYTES = 1024 * 1024  # JSON metadata only, including long Unicode paths
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/index.html": ("index.html", "text/html; charset=utf-8"),
@@ -39,6 +41,7 @@ class LocalGUIServer(ThreadingHTTPServer):
 
     def __init__(self, controller: LocalGUIController, port: int) -> None:
         self.controller = controller
+        self.picker_lock = threading.Lock()
         self.token = secrets.token_urlsafe(32)
         super().__init__(("127.0.0.1", port), LocalGUIHandler)
 
@@ -123,10 +126,12 @@ class LocalGUIHandler(BaseHTTPRequestHandler):
             if path == "/api/state":
                 self._reply(200, self.server.controller.snapshot())
             elif path == "/api/presets":
-                self._reply(200, {"presets": self.server.controller.presets()})
+                self._reply(200, self.server.controller.catalog())
             elif path == "/api/output-suggestion":
                 params = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
-                if params == {"mode": ["same-style"]}:
+                if params == {"mode": ["queue"]}:
+                    suggestion = self.server.controller.output_suggestion(queue=True)
+                elif params == {"mode": ["same-style"]}:
                     suggestion = self.server.controller.output_suggestion(same_style=True)
                 else:
                     if set(params) - {"first", "second"} or any(
@@ -158,7 +163,7 @@ class LocalGUIHandler(BaseHTTPRequestHandler):
         path = self._authorize()
         if path is None:
             return
-        if path != "/api/start":
+        if path not in ("/api/start", "/api/pick-audio"):
             self._reply(404, {"error": "not found"})
             return
         try:
@@ -180,6 +185,21 @@ class LocalGUIHandler(BaseHTTPRequestHandler):
             if len(data) != length:
                 raise ValueError("incomplete request body")
             payload = json.loads(data.decode("utf-8"))
+            if path == "/api/pick-audio":
+                if (
+                    not isinstance(payload, dict) or set(payload) != {"multiple"}
+                    or not isinstance(payload["multiple"], bool)
+                ):
+                    raise ValueError("expected only a boolean multiple flag")
+                if self.server.controller.snapshot()["busy"] or not self.server.picker_lock.acquire(
+                    blocking=False
+                ):
+                    raise BusyError("queue or file picker already active")
+                try:
+                    self._reply(200, {"paths": pick_audio(multiple=payload["multiple"])})
+                finally:
+                    self.server.picker_lock.release()
+                return
             self._reply(202, self.server.controller.start(payload))
         except (BusyError, FileExistsError) as exc:
             self._reply(409, {"error": str(exc)})

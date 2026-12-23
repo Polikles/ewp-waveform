@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 from threading import Event
 from typing import Any
@@ -57,7 +58,7 @@ def test_real_queue_missing_audio_is_entry_local(tmp_path: Path) -> None:
 def test_invalid_structure_is_refused_without_output(tmp_path: Path, change: str) -> None:
     request = payload(tmp_path)
     if change == "count":
-        request["jobs"].pop()
+        request["jobs"].clear()
     elif change == "relative":
         request["jobs"][0]["audio"] = "relative.wav"
     elif change == "preset_path":
@@ -176,12 +177,53 @@ def test_same_style_storage_error_fences_all_remaining_entries(
         controller.start(payload(tmp_path, "later"))
 
 
-@pytest.mark.parametrize("audio", [[], ["relative.wav"], [None], ["/input.wav"] * 33, "/file.wav"])
+@pytest.mark.parametrize("audio", [[], ["relative.wav"], [None], "/file.wav"])
 def test_invalid_same_style_list_refused(tmp_path: Path, audio: object) -> None:
     root = tmp_path / "out"
     with pytest.raises(ValueError):
         LocalGUIController().start({"audio": audio, "output_root": str(root)})
     assert not root.exists()
+
+
+@pytest.mark.parametrize("color", ["red", "#bad", "#12345678", " #ABCDEF", 123, None, {}])
+def test_invalid_color_rejected_before_dispatch(tmp_path: Path, color: object) -> None:
+    request = payload(tmp_path)
+    request["jobs"][0]["color"] = color
+    with pytest.raises(ValueError, match="color"):
+        LocalGUIController().start(request)
+    assert not Path(request["output_root"]).exists()
+
+
+@pytest.mark.parametrize("size", [1, 53, 101])
+@pytest.mark.parametrize("legacy", [False, True])
+def test_backlog_order_and_independent_choices(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, size: int, legacy: bool,
+) -> None:
+    seen = []
+
+    def render(args: argparse.Namespace, source: Path, media: Path, evidence: Path) -> None:
+        seen.append((str(source), args.job_preset, args.waveform_color, media.name))
+        raise ValueError("input unavailable: controlled refusal")
+
+    monkeypatch.setattr(production, "_render_one", render)
+    controller = LocalGUIController()
+    sources = [str(tmp_path / f"wejście {i}.wav") for i in range(size)]
+    jobs = [
+        {"audio": p, "preset": "iuris-moving-mouth" if i % 2 else production.PRESET.stem,
+         **({"color": "#ce465b"} if i % 3 == 0 else {})}
+        for i, p in enumerate(sources)
+    ]
+    request: dict[str, Any] = {"audio": sources} if legacy else {"jobs": jobs}
+    controller.start({**request, "output_root": str(tmp_path / "out")})
+    controller.wait(10)
+    assert len(seen) == size
+    for i, (path, preset, color, slot) in enumerate(seen):
+        assert path == sources[i]
+        assert (Path(preset).stem if preset else None) == (
+            "iuris-moving-mouth" if not legacy and i % 2 else None
+        )
+        assert color == ("#CE465B" if not legacy and i % 3 == 0 else None)
+        assert slot == ("out" if size == 1 else f"{i + 1:02d}")
 
 
 def test_one_missing_same_style_input_uses_single_entry_log_layout(tmp_path: Path) -> None:
@@ -459,18 +501,23 @@ def test_exact_whitespace_paths_reach_production_unchanged(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     request = payload(tmp_path)
+    trailing = "" if sys.platform == "win32" else " "
     sources = [
-        str(tmp_path / " audio directory " / " first.wav "),
-        str(tmp_path / " second directory " / " second.mp3 "),
+        str(tmp_path / (" audio directory" + trailing) / (" first.wav" + trailing)),
+        str(tmp_path / (" second directory" + trailing) / (" second.mp3" + trailing)),
     ]
     for job, source in zip(request["jobs"], sources, strict=True):
         job["audio"] = source
-    destination = str(tmp_path / " output parent " / " destination ")
+    destination = str(tmp_path / (" output parent" + trailing) / (" destination" + trailing))
     request["output_root"] = destination
     received: list[str] = []
 
-    def main(argv: list[str], *, observer: production.Observer | None = None) -> int:
-        received.extend(argv)
+    def run_queue(
+        args: argparse.Namespace, jobs: list[production.RenderEntry], *,
+        observer: production.Observer | None = None,
+    ) -> int:
+        received.extend(str(job.source) for job in jobs)
+        received.append(str(args.output_root))
         assert observer is not None
         root = Path(destination)
         for index in (1, 2):
@@ -480,16 +527,13 @@ def test_exact_whitespace_paths_reach_production_unchanged(
             ))
         return 2
 
-    monkeypatch.setattr(production, "main", main)
+    monkeypatch.setattr(production, "run_queue", run_queue)
     controller = LocalGUIController()
     accepted = controller.start(request)
     controller.wait(5)
     assert [job["audio"] for job in accepted["jobs"]] == sources
     assert accepted["output_root"] == destination
-    assert [
-        received[index + 1] for index, value in enumerate(received) if value == "--job"
-    ] == sources
-    assert received[received.index("--output-root") + 1] == destination
+    assert received == [*sources, destination]
     state = controller.snapshot()
     assert not state["busy"]
     assert [job["state"] for job in state["jobs"]] == ["FAILED", "FAILED"]

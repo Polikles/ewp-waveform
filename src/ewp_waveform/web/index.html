@@ -1,59 +1,97 @@
 <!doctype html>
-<html lang="en">
+<html lang="pl">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>EwP Waveform — local render</title>
+  <title>EwP Waveform</title>
   <link rel="stylesheet" href="/style.css">
-  <script src="/app.js" defer></script>
+  <script defer src="/app.js"></script>
 </head>
 <body>
-  <main>
-    <header><span class="mark" aria-hidden="true">▥</span><div><h1>EwP Waveform</h1><p>Local audio → transparent waveform assets</p></div><span class="local">LOOPBACK · CPU</span></header>
-    <section class="panel" aria-labelledby="setup-title">
-      <h2 id="setup-title">Prepare a render queue</h2>
-      <p class="muted">Files render one at a time; audio is never uploaded or modified.</p>
-      <form id="render-form">
-        <fieldset id="settings" disabled>
-          <label for="queue-mode">Queue mode</label>
-          <select id="queue-mode"><option value="mixed">Mixed styles (two files)</option><option value="same-style">Same production style (ordered list)</option></select>
-          <fieldset id="same-style" hidden disabled>
-            <label for="audio-list">Local WAV or MP3 paths, one per line in render order</label>
-            <div class="input-group"><textarea id="audio-list" rows="4" spellcheck="false" required></textarea><button type="button" data-browse="audio-list">Add file…</button></div>
-            <p class="hint">1–32 files. Production Refined Ribbon · sequential CPU · ribbon-lut. Edit the line order before starting.</p>
-          </fieldset>
-          <fieldset id="mixed-style">
-          <div class="file-row">
-            <span class="number">01</span><div class="source"><label for="audio-1">First audio file</label><div class="input-group"><input id="audio-1" required placeholder="Absolute path to audio" autocomplete="off"><button type="button" data-browse="audio-1">Browse…</button></div></div><div class="preset"><label for="preset-1">Saved preset</label><select id="preset-1" required></select></div>
-          </div>
-          <div class="file-row">
-            <span class="number">02</span><div class="source"><label for="audio-2">Second audio file</label><div class="input-group"><input id="audio-2" required placeholder="Absolute path to audio" autocomplete="off"><button type="button" data-browse="audio-2">Browse…</button></div></div><div class="preset"><label for="preset-2">Saved preset</label><select id="preset-2" required></select></div>
-          </div>
-          </fieldset>
-          <div class="destination"><label for="output-root">Exact fresh output directory</label><div class="input-group"><input id="output-root" required placeholder="New absolute directory path (must not exist)" autocomplete="off"><button type="button" data-browse="output-root">Choose parent…</button><button type="button" id="suggest-output" hidden>Suggest fresh default</button></div><p id="output-default" class="hint"></p><p class="hint">Use the offered fresh child, choose a parent and new folder name, or type an exact custom destination. Existing destinations are refused; custom paths are never silently renamed or moved.</p></div>
-          <button id="start" class="primary" type="submit">Start sequential CPU render</button>
-          <span class="hint">ProRes 4444 MOV + result JSON · no visual overrides</span>
-        </fieldset>
-      </form>
-      <p id="connection" role="status">Connecting to the local service…</p>
-      <p id="connection-error" class="error" role="alert" hidden></p>
-      <p id="error" class="error" role="alert" hidden></p>
+  <header>
+    <div class="top wrap">
+      <svg class="logo" width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+        <rect width="36" height="36" rx="9" fill="currentColor"/>
+        <path d="M6 17v2m4-6v10m4-15v20m4-14v8m4-12v16m4-12v8m4-5v2" stroke="var(--on-accent)" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+      <h1>EwP <b>Waveform</b></h1>
+      <span id="connection" role="status">…</span>
+      <select id="lang" aria-label="Język / Language"><option value="pl">PL</option><option value="en">EN</option></select>
+    </div>
+  </header>
+  <main class="wrap">
+    <p id="connection-error" class="error" role="alert" hidden></p>
+    <p id="error" class="error" role="alert" hidden></p>
+    <section id="results" class="panel box" hidden>
+      <h2 id="active" role="status"></h2>
+      <p class="hint" id="summary"></p>
+      <p id="batch-output" class="path"></p>
+      <div id="jobs"></div>
     </section>
-    <section class="panel" aria-labelledby="queue-title">
-      <div class="section-heading"><h2 id="queue-title">Render queue</h2><span id="summary" role="status" aria-live="polite">No jobs started</span></div>
-      <p id="active" class="active" role="status">Ready when you are.</p>
-      <div id="jobs" aria-live="polite"><p class="muted">Each entry will show its state, selected preset, and published MOV and JSON paths here.</p></div>
-      <p id="batch-output" class="hint"></p>
-    </section>
-    <footer>Keep this terminal service running until the queue finishes. Closing the browser does not cancel a render. Native Windows and NLE acceptance are separate verification steps.</footer>
+    <form id="render-form">
+      <fieldset id="settings" disabled>
+        <section class="queue panel">
+          <div class="toolbar">
+            <h2><span data-en="Queue">Kolejka</span> <span id="count">0</span></h2>
+            <button type="button" class="primary" id="add-files"><span aria-hidden="true">＋</span> <span data-en="Add files">Dodaj pliki</span></button>
+            <button type="button" id="add-one" data-en="Add another">Dodaj kolejny</button>
+          </div>
+          <div id="empty">
+            <svg width="150" height="64" viewBox="0 0 150 64" aria-hidden="true">
+              <path d="M3 31v2m6-4v6m6-10v14m6-21v28m6-22v16m6-12v8m6-18v28m6-38v48m6-52v56m6-45v34m6-26v18m6-14v10m6-8v6m6-14v22m6-29v36m6-25v14m6-12v10m6-17v24m6-34v44m6-36v28m6-21v14m6-10v6m6-9v12m6-8v4m6-3v2" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+            </svg>
+            <h3 data-en="Choose your recordings">Wybierz nagrania</h3>
+            <p data-en="Select one or more WAV or MP3 files. Each file gets its own MOV and JSON.">Zaznacz jeden lub kilka plików WAV lub MP3. Dla każdego powstanie osobny MOV i JSON.</p>
+          </div>
+          <div id="rows"></div>
+          <div class="foot">
+            <button type="button" id="browse-files" class="link" data-en="Browse folders">Przeglądaj foldery</button>
+            <button type="button" id="clear" class="link danger" data-en="Clear queue" hidden>Wyczyść kolejkę</button>
+          </div>
+        </section>
+        <aside>
+          <section class="panel box">
+            <h2 data-en="New file defaults">Ustawienia nowych plików</h2>
+            <div id="defaults"></div>
+            <p class="hint" data-en="Approved baseline · Refined Ribbon with ribbon-lut. Other styles are for testing.">Zatwierdzony wzorzec · Refined Ribbon z ribbon-lut. Pozostałe style służą do prób.</p>
+            <button type="button" id="apply" data-en="Apply style and color to all">Zastosuj styl i kolor do wszystkich</button>
+          </section>
+          <section class="panel box">
+            <h2 data-en="Output folder">Folder wyników</h2>
+            <strong id="output-name" hidden></strong>
+            <input id="output-root" aria-label="Folder wyników / Output folder" autocomplete="off" spellcheck="false">
+            <div class="split">
+              <button type="button" id="browse-output" data-en="Choose folder">Wybierz folder</button>
+              <button type="button" class="link" id="suggest-output" hidden data-en="New suggestion">Zaproponuj nowy</button>
+            </div>
+            <p class="hint" data-en="Use a new folder for each run. Files are processed locally, one at a time.">Każdy przebieg wymaga nowego folderu. Pliki są przetwarzane lokalnie, po kolei.</p>
+            <button class="primary" type="submit" id="start" data-en="Render queue">Renderuj kolejkę</button>
+            <small>CPU · ProRes 4444 · MOV + JSON</small>
+          </section>
+        </aside>
+      </fieldset>
+    </form>
   </main>
   <dialog id="browser" aria-labelledby="browser-title">
-    <button id="browse-close" class="close" type="button" aria-label="Close file browser">Close</button>
-    <h2 id="browser-title">Choose a local file</h2>
-    <div class="input-group"><input id="browse-path" aria-label="Directory path" autocomplete="off"><button id="browse-go" type="button">Go</button><button id="browse-up" type="button">Up</button></div>
+    <div class="split">
+      <h2 id="browser-title"></h2>
+      <button id="browse-close" data-en="Cancel">Anuluj</button>
+    </div>
+    <div class="location">
+      <button id="browse-up" data-en="Up">Wyżej</button>
+      <input id="browse-path" aria-label="Folder" autocomplete="off" spellcheck="false">
+      <button id="browse-go" data-en="Go">Przejdź</button>
+    </div>
     <p id="browse-error" class="error" role="alert" hidden></p>
-    <div id="entries" class="entries"></div>
-    <div id="new-folder" hidden><label for="folder-name">New output folder name</label><input id="folder-name" value="waveform-render" autocomplete="off"><button id="choose-output" class="primary" type="button">Use this new output path</button><p class="hint">Nothing is created until you start the render.</p></div>
+    <div id="entries"></div>
+    <div id="selection" class="split">
+      <label><input id="all-files" type="checkbox"> <span data-en="All audio files">Wszystkie nagrania</span></label>
+      <button class="primary" id="choose-files"></button>
+    </div>
+    <div class="location" id="new-folder">
+      <input id="folder-name" aria-label="Nazwa nowego folderu / New folder name" autocomplete="off">
+      <button class="primary" id="choose-output" data-en="Select">Wybierz</button>
+    </div>
   </dialog>
 </body>
 </html>

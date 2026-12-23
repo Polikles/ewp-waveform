@@ -137,15 +137,20 @@ def performance_text(media: Path, performance: Path | None = PERFORMANCE) -> str
     return "\n".join(f"{json.dumps(key)} = {_toml_value(value)}" for key, value in profile.items())
 
 
-def job_settings(preset: str, performance: str, media: Path) -> dict[str, Any]:
+def job_settings(
+    preset: str, performance: str, media: Path, color: str | None = None,
+) -> dict[str, Any]:
     """Resolve explicit jobs in the prepared interpreter, not the stdlib bootstrap."""
     from ewp_waveform.config.load import load_preset, resolve_named_toml
+    from ewp_waveform.config.ribbon import apply_public_appearance
     from ewp_waveform.paths import builtin_performance_dir, builtin_presets_dir
 
     preset_path = _selection_load(
         lambda: resolve_named_toml(preset, builtin_presets_dir())
     ).resolve()
-    visual = _selection_load(lambda: load_preset(str(preset_path)))
+    visual = _selection_load(lambda: apply_public_appearance(
+        load_preset(str(preset_path)), waveform_color=color,
+    ))
     performance_path = (
         _selection_load(
             lambda: resolve_named_toml(performance, builtin_performance_dir())
@@ -250,9 +255,9 @@ def select_tools(
     return ffmpeg, ffprobe
 
 
-def parser() -> argparse.ArgumentParser:
+def parser(*, embedded: bool = False) -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description=__doc__)
-    inputs = result.add_mutually_exclusive_group(required=True)
+    inputs = result.add_mutually_exclusive_group(required=not embedded)
     inputs.add_argument(
         "--audio",
         type=Path,
@@ -442,6 +447,7 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
         for name, path in (("ffmpeg", ffmpeg), ("ffprobe", ffprobe)):
             command([str(path), "-version"], evidence / (name + "-version"), 30)
         requested_preset = getattr(args, "job_preset", None)
+        color = getattr(args, "waveform_color", None)
         settings: dict[str, Any] | None = None
         if requested_preset is not None:
             try:
@@ -452,6 +458,7 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
                         args.preset_reference,
                         args.performance_reference or "",
                         str(media),
+                        *([color] if color else []),
                     ],
                     evidence / "settings",
                     120,
@@ -479,10 +486,13 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
         render_argv = cli_command(
             python, audio, media, performance, settings["preset"]["path"] if settings else PRESET
         )
+        if color:
+            render_argv.extend(("--waveform-color", color))
         save(
             evidence / "request.json",
             {
                 "audio": before,
+                **({"waveform_color": color} if color else {}),
                 "tools": tools,
                 "requested_preset": requested_preset if settings else str(PRESET),
                 "requested_performance": args.performance if settings else str(PERFORMANCE),
@@ -525,6 +535,8 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
                 and isinstance(summary["result_json"], str)
             ):
                 raise ValueError("invalid publication helper response")
+            if color and summary["resolved_visual_config"]["color"] != color:
+                raise ValueError("published color differs from requested job")
             if settings:
                 if summary["preset"]["name"] != settings["effective_preset"]["name"]:
                     raise ValueError("published preset differs from requested job")
@@ -591,6 +603,15 @@ def _notify(observer: Observer | None, event: JobEvent) -> None:
             raise MonitorFailureError(f"queue observer failed: {exc}") from exc
 
 
+@dataclass(frozen=True)
+class RenderEntry:
+    """One sequential dispatch. An omitted preset selects saved production CPU/LUT."""
+
+    source: Path
+    preset: str | None = None
+    color: str | None = None
+
+
 def main(argv: list[str] | None = None, *, observer: Observer | None = None) -> int:
     args_list = list(sys.argv[1:] if argv is None else argv)
     if args_list == ["--_environment"]:
@@ -612,9 +633,12 @@ def main(argv: list[str] | None = None, *, observer: Observer | None = None) -> 
             )
         )
         return 0
-    if len(args_list) == 4 and args_list[0] == "--_settings":
+    if len(args_list) in (4, 5) and args_list[0] == "--_settings":
         try:
-            settings = job_settings(args_list[1], args_list[2], Path(args_list[3]))
+            settings = job_settings(
+                args_list[1], args_list[2], Path(args_list[3]),
+                args_list[4] if len(args_list) == 5 else None,
+            )
         except SelectionError as exc:
             print(
                 json.dumps({"helper": "settings", "status": "selection_error", "error": str(exc)})
@@ -623,17 +647,26 @@ def main(argv: list[str] | None = None, *, observer: Observer | None = None) -> 
         print(json.dumps(settings))
         return 0
     args = parser().parse_args(args_list)
-    jobs: list[tuple[Path, str | None]] = (
-        [(Path(audio), preset) for audio, preset in args.job]
+    jobs = (
+        [RenderEntry(Path(audio), preset) for audio, preset in args.job]
         if args.job
-        else [(audio, None) for audio in args.audio]
+        else [RenderEntry(audio) for audio in args.audio]
     )
+    return run_queue(args, jobs, observer=observer)
+
+
+def run_queue(
+    args: argparse.Namespace, jobs: list[RenderEntry], *, observer: Observer | None = None,
+) -> int:
+    """Share admission, supervision and publication between the CLI and local GUI."""
+    if not jobs:
+        raise ValueError("select at least one audio file")
     count = len(jobs)
     identifier = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:12]
     output_root = args.output_root or Path.home() / "Videos/ewp-waveform" / identifier
     evidence_root = args.evidence_root or output_root / "logs"
     try:
-        if args.performance and not args.job:
+        if args.performance and any(job.preset is None for job in jobs):
             raise ValueError("--performance requires --job; --audio keeps its saved CPU/LUT policy")
         for name in ("max_growth_gib", "reserve_gib", "timeout_seconds"):
             value = getattr(args, name)
@@ -673,10 +706,12 @@ def main(argv: list[str] | None = None, *, observer: Observer | None = None) -> 
     attempted = 0
     stop_error = "queue stopped before dispatch"
     try:
-        for index, (source, preset) in enumerate(jobs, 1):
+        for index, entry in enumerate(jobs, 1):
+            source, preset = entry.source, entry.preset
             # Keep _render_one's four-argument interface and isolate each selection.
             job_args = argparse.Namespace(**vars(args))
             job_args.job_preset = preset
+            job_args.waveform_color = entry.color
             job_args.preset_reference = _config_reference(preset) if preset is not None else None
             job_args.performance_reference = (
                 _config_reference(args.performance) if args.performance else None

@@ -51,7 +51,10 @@ def run_argv(argv: list[str]) -> subprocess.CompletedProcess[str]:
         msg = "empty argv"
         raise ValueError(msg)
     _record_command(argv)
-    return subprocess.run(argv, check=False, capture_output=True, text=True)
+    # FFprobe JSON embeds UTF-8 filenames even on Windows hosts using a legacy code page.
+    return subprocess.run(
+        argv, check=False, capture_output=True, encoding="utf-8", errors="replace",
+    )
 
 
 def _drain(stream: object, store: list[bytes]) -> None:

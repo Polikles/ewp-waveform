@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import sys
 import threading
 import time
 from pathlib import Path
@@ -22,29 +23,36 @@ from tests.integration.test_production_queue import frozen_tree
 from tests.integration.test_production_render_cli import write_mono
 
 
-@pytest.mark.parametrize(("same_style", "bad_index"), [
-    (False, None), (False, 0), (False, 1), (True, None), (True, 1),
+@pytest.mark.parametrize(("same_style", "bad_index", "colored"), [
+    (False, None, False), (False, 0, False), (False, 1, False), (True, None, False),
+    (True, 1, False), (False, None, True),
 ])
 def test_gui_http_real_ordered_presets_and_input_failure(
-    tmp_path: Path, same_style: bool, bad_index: int | None
+    tmp_path: Path, same_style: bool, bad_index: int | None, colored: bool,
 ) -> None:
-    inputs = tmp_path / " wejście Łódź with spaces "
+    trailing = "" if sys.platform == "win32" else " "
+    inputs = tmp_path / (" wejście Łódź with spaces" + trailing)
     inputs.mkdir()
     first, second = inputs / " pierwsze żółć.wav", inputs / " drugie źródło.wav"
-    ordered = [first, second, inputs / " A trzecie.wav"] if same_style else [first, second]
+    ordered = [first, second]
+    if same_style or colored:
+        ordered.append(inputs / " A trzecie.wav")
     for index, source in enumerate(ordered):
         if index == bad_index:
             source.write_bytes(b"not a WAV: controlled recoverable input failure")
         else:
             write_mono(source, frequency=330 + index * 220)
     sources = [(identity(p), p.stat().st_mtime_ns) for p in ordered]
-    root = tmp_path / " fresh GUI output "
+    root = tmp_path / (" fresh GUI output" + trailing)
     data = tmp_path / "Dane Łódź"
     (data / "output").mkdir(parents=True)
     preset = "iuris-ribbon-refined-production"
     presets = (
         [preset] * len(ordered) if same_style else ["iuris-ribbon-refined", "iuris-moving-mouth"]
     )
+    colors = ["#F2C558", "#3D5D73", "#C7E6EC"]
+    if colored:
+        presets = [preset, "iuris-moving-mouth", preset]
     controller = LocalGUIController(
         execution_options=ExecutionOptions(timeout_seconds=45, max_growth_gib=0.125),
         data_root=data,
@@ -68,7 +76,7 @@ def test_gui_http_real_ordered_presets_and_input_failure(
         _, catalog = request("/api/presets")
         assert set(presets) <= set(catalog["presets"])
         if bad_index is None:
-            query = "?mode=same-style" if same_style else ""
+            query = "?mode=same-style" if same_style else "?mode=queue"
             _, suggestion = request("/api/output-suggestion" + query)
             root = Path(suggestion["output_root"])
             assert root.parent == data / "output" and not root.exists()
@@ -81,6 +89,9 @@ def test_gui_http_real_ordered_presets_and_input_failure(
             payload["jobs"] = [
                 {"audio": str(p), "preset": name} for p, name in zip(ordered, presets, strict=True)
             ]
+            if colored:
+                for i in range(2):
+                    payload["jobs"][i]["color"] = colors[i].lower()
         start = time.monotonic()
         status, accepted = request("/api/start", payload)
         assert status == 202 and accepted["busy"]
@@ -118,13 +129,13 @@ def test_gui_http_real_ordered_presets_and_input_failure(
         publications = []
         for index, job in enumerate(state["jobs"], 1):
             logs = root / "logs" / f"{index:02d}"
-            cli = json.loads((logs / "ordinary-cli/result.json").read_text())
+            cli = json.loads((logs / "ordinary-cli/result.json").read_bytes())
             assert cli["shutdown_verified"]
             assert (logs / "ordinary-cli/command.json").stat().st_mtime_ns >= previous_end
             previous_end = (logs / "ordinary-cli/result.json").stat().st_mtime_ns
-            selected = json.loads((logs / "request.json").read_text())
+            selected = json.loads((logs / "request.json").read_bytes())
             assert selected["audio"] == sources[index - 1][0]
-            if same_style:
+            if presets[index - 1] == preset:
                 assert Path(selected["base_performance"]["path"]).name == "ribbon-lut.toml"
                 assert "CPU serial/LUT" in selected["mode"]
             else:
@@ -135,24 +146,30 @@ def test_gui_http_real_ordered_presets_and_input_failure(
                 assert "Check" in job["error"] or "check" in job["error"]
                 assert str(logs) in job["error"]
                 assert job["log_path"] == str(logs / "failure.json")
-                failure = json.loads((logs / "failure.json").read_text())["error"]
+                failure = json.loads((logs / "failure.json").read_bytes())["error"]
                 assert "Traceback" in failure
-                diagnostics = (logs / "ordinary-cli/stderr.txt").read_text()
+                diagnostics = (logs / "ordinary-cli/stderr.txt").read_bytes().decode(
+                    errors="replace",
+                )
                 assert "Traceback" in diagnostics
                 assert "command failed" in failure
                 assert not job["mov"] and not job["result_json"]
                 assert not (logs / "publication.json").exists()
                 continue
-            publication = json.loads((logs / "publication.json").read_text())
+            publication = json.loads((logs / "publication.json").read_bytes())
             assert job["log_path"] == str(logs)
             assert job["mov"] == publication["output"]["path"]
             assert job["result_json"] == publication["result_json"]
-            result = json.loads(Path(job["result_json"]).read_text())
+            result = json.loads(Path(job["result_json"]).read_bytes())
             assert result_payload_errors(result) == []
             assert result["preset"]["name"] == presets[index - 1]
             assert result["resolved_performance_config"]["jobs"] == 1
-            assert result["resolved_performance_config"]["ribbon_finish_lut"] is same_style
-            if same_style:
+            uses_lut = presets[index - 1] == preset
+            assert result["resolved_performance_config"]["ribbon_finish_lut"] is uses_lut
+            if colored:
+                assert result["resolved_visual_config"]["color"] == colors[index - 1]
+                assert ("--waveform-color" in selected["argv"]) == (index <= 2)
+            if uses_lut:
                 assert publication["lut_qualified"]
                 lut = result["performance"]["extras"]["ribbon_finish_lut"]
                 assert lut["qualification"]["passed"]

@@ -15,15 +15,48 @@ token, if automatic browser opening is unavailable. `--no-browser` suppresses
 opening; `--port 8766` selects another loopback port (default 8765). No dependency
 installation or tool acquisition happens at launch or when a render starts.
 
-Choose **Mixed styles (two files)** to select two local WAV/MP3 files and one
-existing built-in visual preset for each. Choose **Same production style (ordered
-list)** to render one to 32 sources with the saved Refined Ribbon production style:
-add files using the directory browser or enter one absolute path per line, in
-render order. Blank lines are ignored, and nonblank lines are passed verbatim.
-The API accepts `{"audio": ["absolute source", ...], "output_root": "absolute new directory"}`
-for the production mode, and keeps the existing `jobs`/`output_root` form for mixed
-styles. The HTTP request-size limit still applies. Select a fresh absolute output
-directory in either mode. The output picker chooses an existing parent
+### Operator steps · English
+
+1. Select **Add files** for one or more local WAV/MP3 recordings, or **Add another**
+   for a single recording. On Windows use Ctrl or Shift in the system dialog.
+   **Browse folders** offers checkboxes and **All audio files** on every host.
+2. The approved baseline is **Refined Ribbon** (`iuris-ribbon-refined-production`,
+   saved CPU `ribbon-lut`, preset color `#C7E6EC`). Other styles are for testing.
+   New rows inherit the current defaults. **Apply style and color to all** replaces
+   every queued selection. Each row also has its own style, color swatch, hex
+   field and reset arrow. Reset restores the selected preset's color.
+3. Use up/down arrows to change processing order. Removing a row affects only
+   the draft. Select a fresh output folder, then **Render queue**. Accepted jobs
+   move to the results list. Unsubmitted edits are lost on page reload.
+
+### Obsługa · Polski
+
+1. **Dodaj pliki** otwiera okno wyboru nagrań WAV lub MP3. W Windows użyj Ctrl
+   lub Shift, aby wybrać kilka nagrań. **Dodaj kolejny** dopisuje jeden plik.
+   W **Przeglądaj foldery** możesz zaznaczyć także wszystkie nagrania z folderu.
+2. Domyślny **Refined Ribbon · wzorzec** to zatwierdzony styl z profilem
+   `ribbon-lut`. Ustaw styl i kolor przed dodaniem plików lub zastosuj je do
+   całej kolejki. W każdym wierszu możesz wybrać inny styl i kolor. Strzałka
+   obok kodu koloru przywraca kolor zapisany w wybranym stylu.
+3. Ułóż pliki strzałkami, wybierz nowy folder i kliknij **Renderuj kolejkę**.
+   Usunięcie pozycji z listy zachowuje źródło. Odświeżenie strony przed startem
+   usuwa roboczą listę. Po starcie można wrócić do widoku wyników tym samym adresem.
+
+### Queue contract
+
+POST `/api/start` accepts a nonempty `jobs` array with `audio` (absolute path),
+`preset` (built-in identifier) and optional `color` (`#RRGGBB`) on each row,
+plus a fresh absolute `output_root`. The legacy `audio` array remains supported
+for the saved baseline. There is no separate item count limit. JSON metadata
+is bounded to 1 MiB per request. The authorized `POST /api/pick-audio` accepts
+only `{"multiple": true}` or `{"multiple": false}` and returns a `paths` array.
+Cancellation yields an empty array. Windows uses a local PowerShell WinForms
+dialog. The fallback uses directory listings. Neither route reads audio into
+the browser. Each file produces an independent asset even with a shared episode
+prefix. Dual-peak display from aligned mono inputs or a stereo source is future
+work. The current workflow does not identify or separate speakers.
+
+The output picker chooses an existing parent
 and a new folder name; it does not create that folder itself. Existing roots and
 roots inside Git are refused. No files are uploaded to the browser or a remote
 service, mixed, edited or modified. Inputs may share names or refer to the same
@@ -52,13 +85,12 @@ uses `output` and `logs` directly. Published siblings are never retried or rewri
   avoid an additional web framework, desktop runtime, bundler or dependency set.
   The application controller owns selection validation, one-active-queue state
   and a background worker; renderer logic remains in the existing application.
-- The worker calls the existing production queue with explicit `--job AUDIO
-  PRESET` pairs, not a new renderer or a parallel file scheduler. It preserves
-  that mixed-style path's sequential CPU/non-LUT default, ordinary application rendering,
-  tool/runtime reuse, source identity checks, supervised processes, resource
-  admission and final publication readback. Same-style mode passes repeated
-  `--audio` arguments to the same entry point, preserving the saved sequential
-  CPU / ProRes 4444 / ribbon-lut recipe and the existing CLI interface.
+- Both adapters dispatch typed entries through the same sequential CPU queue.
+  GUI baseline entries retain the saved ProRes 4444 / ribbon-lut recipe even
+  within a mixed queue. Other GUI entries use the serial non-LUT default.
+  An explicit color uses the existing `--waveform-color` override on a private
+  copy. Publication readback checks the requested color. Preset files, CLI
+  `--audio` and explicit `--job` behavior are unchanged.
 - Queue observation is additive and optional for the CLI. State is not inferred
   by parsing terminal prose. Success is shown only after production verification
   and final storage checks; publication paths come from its retained receipt.
