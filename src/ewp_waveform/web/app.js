@@ -117,6 +117,8 @@
     $("start").disabled = !queued.length || !!draft.length;
     $("approved").hidden = !queued.length;
     $("run-tab").disabled = !state.jobs.length;
+    $("copy-queue").hidden = !state.jobs.length || state.busy;
+    $("copy-queue").disabled = $("settings").disabled;
     $("working").hidden = !(submitting || picking || state.busy);
     $("working").textContent = picking ? t("Sprawdź okno wyboru w Windows…", "Check the Windows dialog…")
       : submitting ? t("Sprawdzam kolejkę…", "Checking queue…")
@@ -382,6 +384,15 @@
     drawAccepted();
     changed(true);
   });
+  $("copy-queue").addEventListener("click", () => {
+    if ($("settings").disabled) return;
+    for (const {audio, preset, color} of state.jobs) {
+      draft.push({audio, preset, ...(color ? {color} : {})});
+    }
+    switchTab("edit");
+    drawRows();
+    changed();
+  });
 
   // The desktop dialog and the local fallback return names only. Never read a File or Blob.
   let target, directory = "", parent = "", audioDirectory = "", outputDirectory = "";
@@ -575,7 +586,7 @@
     const completed = count("SUCCEEDED") + count("FAILED");
     const frames = jobs[active]?.percent;
     const percent = Math.floor((100 * completed + (frames ?? 0)) / (jobs.length || 1));
-    $("progress-box").hidden = !jobs.length;
+    $("progress-box").hidden = !jobs.length || (!state.busy && count("SUCCEEDED") !== jobs.length);
     $("progress").value = percent;
     $("percent").textContent = t("Postęp kolejki ", "Queue progress ") + percent + "%" +
       (frames != null ? t(" · bieżący plik ", " · current file ") + frames + "%" : "");

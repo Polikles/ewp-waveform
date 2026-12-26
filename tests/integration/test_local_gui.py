@@ -34,6 +34,8 @@ def test_gui_http_real_ordered_presets_and_input_failure(
     inputs = tmp_path / (" wejście Łódź with spaces" + trailing)
     inputs.mkdir()
     first, second = inputs / " pierwsze żółć.wav", inputs / " drugie źródło.wav"
+    if colored:
+        first = inputs / "Odcinek 01 - głos.wav"
     ordered = [first, second]
     if same_style or colored:
         ordered.append(inputs / " A trzecie.wav")

@@ -10,7 +10,10 @@ def split_project_track(stem: str, separator: str = "-") -> tuple[str, str]:
     if not separator or separator not in stem:
         return stem, stem
     project, track = stem.split(separator, 1)
-    if not project or not track:
+    # Padding around a delimiter is not an output path component. Windows
+    # otherwise creates a different directory from the one requested by JSON.
+    project, track = project.rstrip(" "), track.lstrip(" ")
+    if not project or project in {".", ".."} or not track:
         return stem, stem
     return project, track
 

@@ -23,6 +23,12 @@ supersedes older status and next-task suggestions below.
 
 ### Current work on the Windows workstation
 
+- [ ] QA3. The first live browser test restored the accepted table and colors,
+  then both short recordings failed after frame generation. Diagnose the retained
+  diagnostics, check real publication and prevent 100% success on failure.
+- [ ] Q1a. Allow copying previous jobs back into the draft on demand, retaining
+  their colors and styles. Keep previous files and require a fresh destination.
+
 - [ ] OPS1. Bring the current browser GUI to main, preserve history, check exact
   remote identities. Keep at most one active task branch. Gradually retire
   reachable, unused branches toward 2–3 total without losing retained work.

@@ -19,6 +19,10 @@ A single file is always valid.
 ```
 
 Split on the first configured separator (`-` by default).
+Ignore ASCII space padding immediately around the separator in the derived IDs.
+For example, `Odcinek 01 - głos.wav` gives project `Odcinek 01` and track
+`głos`. The source path and original output filename stem stay literal.
+Empty parts and dot-only navigation prefixes fall back to the full stem.
 
 ```text
 s0e00-Damian-Kowalski.wav

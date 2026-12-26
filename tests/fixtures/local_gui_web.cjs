@@ -275,6 +275,12 @@ async function main() {
     state.jobs[0].mov = "verified.mov";
     await tick();
     assert.equal($("progress").value, 100);
+    state.jobs[0].state = "FAILED";
+    await tick();
+    assert.equal($("progress-box").hidden, true);
+    await $("copy-queue").fire("click");
+    assert.equal($("rows").children.length, 1);
+    await $("clear").fire("click");
     await $("edit-tab").fire("click");
     await $("add-files").fire("click");
     assert.equal($("rows").children.length, 2);
