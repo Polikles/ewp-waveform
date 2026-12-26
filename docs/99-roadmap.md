@@ -14,6 +14,8 @@ supersedes older status and next-task suggestions below.
 - [ ] QA6. Investigate intermittent Windows 10053 while refusing a malformed
   HTTP request in the local test suite. Recheck error delivery without
   relaxing the body contract, consuming oversized data or retrying requests.
+- [ ] QA7. Resolve WSL mypy findings for the Windows-only shell flag and
+  typed historical responses. Repeat the quality gates on the final revision.
 
 - [x] G7, G9–G13 and G16 passed their operator checks, subject to the
   refinements below. G13 switched to progress automatically. The terminal

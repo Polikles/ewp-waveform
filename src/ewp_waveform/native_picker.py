@@ -51,6 +51,8 @@ exit 1
 
 def reveal_file(mov: Path) -> bool:
     """Request foreground activation only for Explorer showing this verified file."""
+    if sys.platform != "win32":
+        raise RuntimeError("Windows Explorer unavailable")
     root = Path(os.environ["SYSTEMROOT"])
     subprocess.Popen([str(root / "explorer.exe"), "/select,", str(mov)])
     executable = root / "System32/WindowsPowerShell/v1.0/powershell.exe"

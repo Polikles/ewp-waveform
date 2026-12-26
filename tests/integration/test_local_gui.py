@@ -65,7 +65,8 @@ def test_gui_http_real_ordered_presets_and_input_failure(
     serving.start()
     base = f"http://127.0.0.1:{server.server_port}"
 
-    def request(path: str, payload: dict[str, Any] | None = None) -> tuple[int, dict[str, Any]]:
+    # Most endpoints return JSON objects. /api/history returns an array.
+    def request(path: str, payload: dict[str, Any] | None = None) -> tuple[int, Any]:
         req = Request(
             base + path,
             data=json.dumps(payload).encode() if payload is not None else None,
@@ -240,7 +241,10 @@ def test_gui_http_real_ordered_presets_and_input_failure(
             assert new_job["state"] == "SUCCEEDED" and not new_job["preview"]
             assert Path(new_job["mov"]).parent == following / "output"
             assert not list(following.rglob("*.mp4"))
-            earlier, = request("/api/history")[1]
+            history = request("/api/history")[1]
+            assert isinstance(history, list)
+            earlier, = history
+            assert isinstance(earlier, dict)
             assert earlier["jobs"] == state["jobs"]
             restart = LocalGUIController(data_root=data)
             assert restart.history() == [earlier]

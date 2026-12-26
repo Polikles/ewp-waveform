@@ -290,8 +290,8 @@ class LocalGUIController:
     def published_mov(self, index: object, output_root: object) -> Path:
         """Only reveal a verified job in the selected queue, never a supplied path."""
         with self._lock:
-            batch = next((b for b in (self._saved, *self._saved.history)
-                          if b.output_root == output_root), None)
+            batches: list[Workspace | PastBatch] = [self._saved, *self._saved.history]
+            batch = next((b for b in batches if b.output_root == output_root), None)
             if batch is None or type(index) is not int or not 0 <= index < len(batch.jobs):
                 raise ValueError("invalid result index")
             job = batch.jobs[index]
