@@ -16,6 +16,8 @@ class Element {
   close() { this.hidden = true; }
   showModal() { this.hidden = false; }
   focus() {}
+  reportValidity() { return true; }
+  contains() { return true; }
   setAttribute(name, value) { this[name] = value; }
   querySelectorAll(tag) {
     return this.children.flatMap(n => [...(n.tag === tag ? [n] : []), ...n.querySelectorAll(tag)]);
@@ -36,6 +38,8 @@ let state = {busy: false, jobs: [], error: ""};
 let pollFailure = false;
 let rejectStart = false;
 let suggestionNumber = 0;
+const listeners = {};
+let ws = {revision:0, persistent:true, editor:{lang:"pl", defaults:null, profiles:{}, output:"", draft:[], queued:[]}};
 const scenario = process.argv[3];
 const requests = [];
 const timers = [];
@@ -43,19 +47,35 @@ const browsePath = "/local/ parent with spaces ";
 const pickedAudio = browsePath + "/ leading audio.wav";
 const context = {
   document: {documentElement: {}, getElementById: $, createElement: tag => new Element(tag), querySelectorAll: () => []},
-  window: {location: {hash: "#test-token"}, setTimeout: (callback) => timers.push(callback), confirm: () => true},
+  window: {location: {hash: "#test-token"}, setTimeout: (callback) => timers.push(callback), confirm: () => true,
+    addEventListener: (name, fn) => { listeners[name] = fn; }, prompt: () => "Damian"},
   fetch: async (path, options) => {
     requests.push({path, options});
     if (path === "/api/state" && pollFailure) throw new Error("controlled connection loss");
     let data = state;
     let ok = true;
     assert.equal(options.headers["X-Waveform-Token"], "test-token");
+    if (path === "/api/workspace") {
+      if (options.method === "POST") {
+        const body = JSON.parse(options.body);
+        assert.equal(body.revision, ws.revision);
+        ws = {revision:ws.revision+1, editor:body.editor, persistent:true};
+      }
+      data = JSON.parse(JSON.stringify(ws));
+    }
+    if (path === "/api/storage") data = {free:80, output:20, scratch:23, required:53, reserve:10};
+    if (path === "/api/drop-match") data = {paths:[pickedAudio]};
+    if (path === "/api/pick-folder") {
+      if (scenario === "paths") throw new Error("unavailable");
+      data = {paths:["D:\\New folder"]};
+    }
     if (path === "/api/presets") data = {
       presets: [other, baseline], baseline, native_picker: true,
       colors: {[baseline]: "#C7E6EC", [other]: "#111122"}
     };
     if (path === "/api/pick-audio") {
       assert.equal(options.method, "POST");
+      if (scenario === "picker-busy") throw new Error("queue or file picker already active");
       data = {paths: picked};
     }
     if (path.startsWith("/api/output-suggestion")) data = scenario === "installed-output" ? {
@@ -69,6 +89,11 @@ const context = {
       ]
     };
     if (path === "/api/start" && rejectStart) { data = {error: "output already exists"}; ok = false; }
+    if (path === "/api/start" && ok) {
+      ws.revision++;
+      data = {busy:true, jobs:[], error:""};
+      if (scenario === "installed-output") data.busy = false;
+    }
     return {ok, status: ok ? 200 : 409, json: async () => data};
   }
 };
@@ -96,14 +121,14 @@ async function main() {
     assert.equal($("settings").disabled, true);
     assert.equal($("connection-error").hidden, false);
     assert.match($("connection-error").textContent, /controlled connection loss/);
-    assert.match($("error").textContent, /one job failed/);
+    assert.match($("queue-error").textContent, /one job failed/);
     assert.match(allText($("jobs")), /Check the audio/);
     pollFailure = false;
     await tick(); // first good response must clear only the connection alert
     assert.equal($("connection-error").hidden, true);
     assert.equal($("connection-error").textContent, "");
     assert.equal($("settings").disabled, running);
-    assert.match($("error").textContent, /one job failed/);
+    assert.match($("queue-error").textContent, /one job failed/);
     assert.match(allText($("jobs")), /failure.log/);
     state = {busy: false, error: "", jobs: []};
     await tick();
@@ -112,13 +137,16 @@ async function main() {
     picked = [pickedAudio];
     await $("add-one").fire("click");
     $("output-root").value = "/local/out";
+    await $("enqueue").fire("click");
     rejectStart = true;
     await $("render-form").fire("submit");
     assert.match($("error").textContent, /output already exists/);
+    state.error = "previous queue had a failed job";
     pollFailure = true; await tick();
     pollFailure = false; await tick();
     assert.equal($("connection-error").hidden, true);
     assert.match($("error").textContent, /output already exists/);
+    assert.equal($("queue-error").textContent, state.error);
   } else if (scenario === "paths") {
     const paths = ["/local/ leading audio.wav ", "/local/żółć.mp3"];
     picked = paths;
@@ -133,6 +161,7 @@ async function main() {
     assert.equal($("output-root").value, previous);
     assert.equal($("browse-error").hidden, false);
     $("output-root").value = " \t ";
+    await $("enqueue").fire("click");
     await $("render-form").fire("submit");
     assert.ok(!requests.some(r => r.path === "/api/start"));
     $("output-root").value = previous;
@@ -162,8 +191,10 @@ async function main() {
     await color.fire("input");
     $("lang").value = "en";
     await $("lang").fire("change");
-    await row(1).querySelectorAll("button")[1].fire("click"); // move up
+    await row(1).querySelectorAll("button").find(b => b.textContent === "↑").fire("click");
     $("output-root").value = "/out";
+    await $("enqueue").fire("click");
+    assert.equal($("accepted-rows").children.length, 53);
     await $("render-form").fire("submit");
     const sent = JSON.parse(requests.find(r => r.path === "/api/start").options.body);
     assert.deepEqual(sent.jobs[0], {audio: paths[1], preset: other, color: "#AABBCC"});
@@ -182,9 +213,10 @@ async function main() {
     assert.equal($("rows").children[0].querySelector("input").value, "#BF5680");
     await $("rows").children[0].querySelector("button").fire("click");
     assert.equal($("rows").children[0].querySelector("input").value, "#C7E6EC");
-    await $("rows").children[0].querySelectorAll("button")[3].fire("click");
+    await $("rows").children[0].querySelectorAll("button").find(b => b.textContent === "×").fire("click");
     assert.equal($("rows").children.length, 1);
     $("output-root").value = "/out";
+    await $("enqueue").fire("click");
     await $("render-form").fire("submit");
     const sent = JSON.parse(requests.find(r => r.path === "/api/start").options.body);
     assert.deepEqual(sent.jobs, [{audio: browsePath + "/z.mp3", preset: baseline, color:"#BF5680"}]);
@@ -197,6 +229,7 @@ async function main() {
     await $("add-one").fire("click");
     await $("defaults").querySelector("select").fire("change");
     assert.equal($("output-root").value, custom);
+    await $("enqueue").fire("click");
     await $("render-form").fire("submit");
     assert.equal(JSON.parse(requests.find(r => r.path === "/api/start").options.body).output_root, custom);
     await $("suggest-output").fire("click");
@@ -204,6 +237,52 @@ async function main() {
     state = {busy: true, jobs: [], error: ""}; await tick();
     state = {busy: false, jobs: [], error: ""}; await tick(); await flush();
     assert.equal($("output-root").value, "/Dane Łódź/output/readable pair -- 3", "new child after queue");
+  } else if (scenario === "picker-busy") {
+    for (const id of ["add-files","add-one"]) {
+      await $(id).fire("click");
+      assert.equal($("browse-error").hidden, true);
+      assert.equal($("browse-tip").textContent, "Wybierz pliki poniżej.");
+      assert.equal($("entries").querySelectorAll("input").length, 2);
+      await $("browse-close").fire("click");
+    }
+  } else if (scenario === "staged") {
+    await $("defaults").querySelectorAll("button").find(b => b.className === "brand-1").fire("click");
+    await $("save-profile").fire("click");
+    picked = [pickedAudio, pickedAudio];
+    await $("add-files").fire("click");
+    assert.equal(ws.editor.profiles.Damian.color, "#00AEEF");
+    assert.equal($("rows").querySelectorAll("small").filter(n => !n.hidden).length, 2);
+    await $("browse-output").fire("click");
+    assert.equal($("output-root").value, "D:\\New folder\\Waveform");
+    await $("render-form").fire("submit");
+    assert.ok(!requests.some(r => r.path === "/api/start"));
+    await $("enqueue").fire("click");
+    assert.equal(ws.editor.queued.length, 2);
+    assert.equal(ws.editor.draft.length, 0);
+    assert.match($("duplicates").textContent, /1$/);
+    assert.match($("storage").textContent, /80.0 GiB/);
+    timers.length = 0;
+    vm.runInNewContext(fs.readFileSync(process.argv[2], "utf8"), context);
+    await flush();
+    assert.equal($("accepted-rows").children.length, 2);
+    await $("render-form").fire("submit");
+    assert.equal($("render-form").hidden, true);
+    state = {busy:true, jobs:[{audio:pickedAudio, preset:baseline, state:"RUNNING", percent:42}]};
+    await tick();
+    assert.equal($("progress").value, 42);
+    state.busy = false;
+    state.jobs[0].state = "SUCCEEDED";
+    state.jobs[0].mov = "verified.mov";
+    await tick();
+    assert.equal($("progress").value, 100);
+    await $("edit-tab").fire("click");
+    await $("add-files").fire("click");
+    assert.equal($("rows").children.length, 2);
+    await listeners.drop({preventDefault(){}, dataTransfer:{types:["Files"],
+      files:[{name:"voice.wav",size:123,lastModified:456,private:"unused"}]}});
+    assert.equal($("rows").children.length, 3);
+    assert.deepEqual(JSON.parse(requests.find(r=>r.path==="/api/drop-match").options.body).files,
+      [{name:"voice.wav",size:123,modified:456}]);
   } else { throw new Error("unknown scenario: " + scenario); }
   console.log("PASSED " + scenario);
 }

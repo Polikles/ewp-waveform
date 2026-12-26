@@ -77,7 +77,40 @@ input,select { width:100%; background:var(--inset) }
 .filename strong { font-weight:600 }
 .filename span { direction:rtl; text-align:left; unicode-bidi:plaintext; font-size:.79rem }
 #results { margin:20px 0; gap:5px }
-#results[data-busy=false] #jobs { max-height:220px; overflow:auto }
+.tabs { display:flex; align-items:center; flex-wrap:wrap; gap:9px; margin:0 0 18px }
+.tabs [aria-pressed=true] { border-color:var(--accent); color:var(--accent); background:var(--tint) }
+#save-status { margin-left:auto }
+.left { display:grid; gap:18px; min-width:0 }
+.palette { display:flex; gap:7px; padding:7px 3px 1px }
+.palette button { width:18px; height:18px; border:1px solid var(--edge); min-height:0; border-radius:50%; padding:0; background:var(--chip) }
+.palette button[aria-pressed=true],.palette button:hover:enabled { outline:2px solid var(--soft); outline-offset:2px; background:var(--chip) }
+.brand-0 { --chip:#F5F7FA }
+.brand-1 { --chip:#00AEEF }
+.brand-2 { --chip:#F2C55B }
+.brand-3 { --chip:#BF734D }
+.brand-4 { --chip:#8CFFB3 }
+.brand-5 { --chip:#64D8D0 }
+.duplicate { color:var(--danger); display:block; text-align:left }
+.table-wrap { max-height:50vh; overflow:auto }
+table { width:100%; text-align:left; border-collapse:collapse; font-size:.9rem }
+th { position:sticky; top:0; background:var(--inset); color:var(--soft) }
+td,th { padding:9px; border-bottom:1px solid var(--line); overflow-wrap:anywhere }
+td:nth-child(4) { white-space:nowrap; font-family:Consolas,monospace }
+td input[type=color] { width:29px; min-height:27px; padding:2px; margin-right:6px; vertical-align:middle; cursor:default; opacity:1 }
+#profiles { flex:1; width:auto }
+#storage:empty,#duplicates:empty { display:none }
+#working { color:var(--accent); margin:0 0 16px; display:flex; align-items:center; gap:8px }
+#working::before { content:"⚙"; display:inline-block; font:24px/1 "Segoe UI Symbol",sans-serif; animation:turn 3s linear infinite }
+@keyframes turn { to { transform:rotate(360deg) } }
+@media (prefers-reduced-motion:reduce) { #working::before { animation:none } }
+#progress-box { display:flex; gap:12px; align-items:center; margin:8px 0; flex-wrap:wrap }
+progress { flex:1; min-width:130px; accent-color:var(--accent) }
+#drop-zone[data-over=true] { outline:3px dashed var(--accent); background:var(--tint) }
+.job .hint { margin:5px 0 }
+#results { padding-bottom:18px }
+#results .hint { margin-block:5px }
+#results .job button { margin:6px 0 }
+@media (min-width:1211px) { .row .style-field { padding-bottom:25px } }
 #rows { max-height:max(380px,calc(100vh - 245px)); overflow:auto; overscroll-behavior:contain }
 #jobs { min-width:0 }
 .job { padding:12px 0 }

@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.mark.parametrize(
     "scenario", ["reconnect-idle", "reconnect-running", "reconnect-validation", "paths",
-                 "installed-output", "backlog", "fallback"]
+                 "installed-output", "backlog", "fallback", "picker-busy", "staged"]
 )
 def test_browser_adapter_regressions(scenario: str) -> None:
     node = shutil.which("node")

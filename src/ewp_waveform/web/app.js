@@ -4,12 +4,83 @@
   const $ = id => document.getElementById(id);
   const t = (pl, en) => $("lang").value === "en" ? en : pl;
   const draft = [];
+  const queued = [];
+  const brand = ["#F5F7FA", "#00AEEF", "#F2C55B", "#BF734D", "#8CFFB3", "#64D8D0"];
+  const profiles = new Map();
+  let revision = 0, ready = false, saved = "", saving, tab = "edit", persistent = false;
+  let planning = 0, currentProfile = "";
   const defaults = {};
   let catalog, connected = false, picking = false, submitting = false;
   let state = {jobs: [], busy: false}, lastJobs = "", suggestedRoot = "";
   let suggestionRequest = 0, generation = 0;
   const fileName = path => path.split(/[\\/]/).pop();
   const hex = /^#[0-9a-f]{6}$/i;
+  const colorOf = job => job.color ?? catalog.colors[job.preset];
+  const directoryOf = path => path.slice(0, -fileName(path).length).replace(/([^:])[/\\]$/, "$1");
+  function editor() {
+    return {defaults, draft, queued, profiles: Object.fromEntries(profiles), lang: $("lang").value,
+      output: $("output-root").value, reserve: Number($("reserve").value || 10)};
+  }
+  async function flush() {
+    if (!ready || state.busy) return;
+    if (saving) return saving;
+    saving = (async () => {
+      for (;;) {
+        const next = JSON.stringify(editor());
+        if (next === saved) break;
+        const data = JSON.parse(next);
+        if (!Number.isInteger(data.reserve) || data.reserve < 10 || data.reserve > 1000000 ||
+            [defaults,...draft,...queued].some(row => !hex.test(colorOf(row)))) {
+          throw new Error(t("Popraw kolor lub rezerwę miejsca.", "Check the color or disk reserve."));
+        }
+        $("save-status").textContent = t("Zapisywanie…", "Saving…");
+        const response = await api("/api/workspace", {revision, editor: data});
+        revision = response.revision;
+        saved = next;
+      }
+      showError("save-error", "");
+      $("save-status").textContent = persistent ? t("Zapisano lokalnie", "Saved locally") : t("Tylko w sesji", "Session only");
+    })();
+    try { await saving; } finally { saving = undefined; }
+  }
+  async function changed(plan = false) {
+    if (!ready || state.busy || submitting) return;
+    markDuplicates();
+    try {
+      await flush();
+      if (plan) await estimate();
+    } catch (error) {
+      $("save-status").textContent = t("Niezapisane zmiany", "Unsaved changes");
+      showError("save-error", error.message);
+    }
+  }
+  async function estimate() {
+    const request = ++planning;
+    $("storage").textContent = "";
+    if (!queued.length || !$("output-root").value.trim() || state.busy) return;
+    try {
+      const data = await api("/api/storage", {revision});
+      if (request !== planning) return;
+      const gb = n => n.toFixed(1) + " GiB";
+      $("storage").className = data.required > data.free ? "error" : "hint";
+      $("storage").textContent = t("Szacunek MOV ", "Estimated MOV ") + gb(data.output) +
+        t(" · robocze ", " · working space ") + gb(data.scratch) + t(" · rezerwa ", " · reserve ") + gb(data.reserve) +
+        t(" · wolne ", " · free ") + gb(data.free) +
+        (data.unknown ? t(" · nieznany czas, po 8 GiB na plik: ", " · unknown duration, 8 GiB per file: ") + data.unknown : "") +
+        (data.required > data.free ? t(" · Za mało miejsca", " · Insufficient space") : "");
+    } catch (error) {
+      if (request === planning) $("storage").textContent = error.message;
+    }
+  }
+  function switchTab(value) {
+    tab = value;
+    $("edit-tab").setAttribute("aria-pressed", String(tab === "edit"));
+    $("run-tab").setAttribute("aria-pressed", String(tab === "run"));
+    $("render-form").hidden = tab !== "edit";
+    $("results").hidden = tab !== "run";
+  }
+  $("edit-tab").addEventListener("click", () => switchTab("edit"));
+  $("run-tab").addEventListener("click", () => switchTab("run"));
 
   async function api(path, body) {
     const response = await fetch(path, {
@@ -42,7 +113,14 @@
   }
   function controls() {
     $("settings").disabled = !connected || state.busy || submitting || picking;
-    $("start").disabled = $("apply").disabled = !draft.length;
+    $("apply").disabled = $("enqueue").disabled = !draft.length;
+    $("start").disabled = !queued.length || !!draft.length;
+    $("approved").hidden = !queued.length;
+    $("run-tab").disabled = !state.jobs.length;
+    $("working").hidden = !(submitting || picking || state.busy);
+    $("working").textContent = picking ? t("Sprawdź okno wyboru w Windows…", "Check the Windows dialog…")
+      : submitting ? t("Sprawdzam kolejkę…", "Checking queue…")
+      : t("Trwa renderowanie. Nie zamykaj terminala.", "Rendering. Keep the terminal open.");
     $("clear").hidden = !draft.length;
     $("empty").hidden = !!draft.length;
     $("count").textContent = String(draft.length);
@@ -67,6 +145,7 @@
       if (data.output_root && $("output-root").value === previous) {
         $("output-root").value = suggestedRoot = data.output_root;
         showDestination();
+        await changed(true);
       }
     } catch (error) {
       if (request === suggestionRequest) showError("error", error.message);
@@ -77,6 +156,42 @@
     if (name === catalog.baseline) return t("Refined Ribbon · wzorzec", "Refined Ribbon · baseline");
     return name.replace(/^iuris-/, "").split("-").map(s => s[0].toUpperCase() + s.slice(1)).join(" ");
   }
+  function drawProfiles() {
+    const select = $("profiles");
+    select.replaceChildren();
+    add(select, "option", t("Własne ustawienia", "Custom settings")).value = "";
+    for (const name of profiles.keys()) add(select, "option", name).value = name;
+    select.value = currentProfile;
+    $("delete-profile").hidden = !currentProfile;
+  }
+  $("profiles").addEventListener("change", () => {
+    currentProfile = $("profiles").value;
+    if (profiles.has(currentProfile)) {
+      delete defaults.color;
+      Object.assign(defaults, profiles.get(currentProfile));
+      translate();
+      changed();
+    }
+    drawProfiles();
+  });
+  $("save-profile").addEventListener("click", () => {
+    if (!hex.test(colorOf(defaults))) return $("render-form").reportValidity();
+    const name = window.prompt(t("Nazwa profilu (do 80 znaków)", "Profile name (up to 80 characters)"), currentProfile)?.trim();
+    if (!name) return;
+    if (name.length > 80) return showError("error", t("Nazwa jest za długa.", "Name too long."));
+    if (profiles.has(name) && !window.confirm(t("Zastąpić zapisany profil?", "Replace saved profile?"))) return;
+    profiles.set(name, {...defaults});
+    currentProfile = name;
+    drawProfiles();
+    changed();
+  });
+  $("delete-profile").addEventListener("click", () => {
+    if (!currentProfile || !window.confirm(t("Usunąć wybrany profil?", "Delete selected profile?"))) return;
+    profiles.delete(currentProfile);
+    currentProfile = "";
+    drawProfiles();
+    changed();
+  });
   function appearance(parent, job) {
     const label = add(parent, "label", "", "style-field");
     add(label, "span", t("Styl", "Style"), "caption");
@@ -105,25 +220,45 @@
     const reset = action(group, "↺", t("Przywróć kolor stylu", "Restore preset color"), () => {
       delete job.color;
       refresh();
+      modified();
     });
+    const palette = add(field, "div", "", "palette");
+    const chips = brand.map((color, i) => {
+      const chip = action(palette, "", "EwP Brand® · " + color, () => {
+        job.color = color;
+        refresh();
+        modified();
+      });
+      chip.className = "brand-" + i;
+      return chip;
+    });
+    function modified() {
+      if (job === defaults) { currentProfile = ""; drawProfiles(); }
+      changed();
+    }
     function refresh() {
       const color = job.color ?? catalog.colors[job.preset];
       if (hex.test(color)) swatch.value = color;
       code.value = color;
       reset.disabled = job.color === undefined;
+      chips.forEach((chip, i) => chip.setAttribute("aria-pressed", String(color.toUpperCase() === brand[i])));
     }
     style.addEventListener("change", () => {
       job.preset = style.title = style.value;
       refresh();
+      modified();
     });
     swatch.addEventListener("input", () => {
       job.color = swatch.value.toUpperCase();
       refresh();
+      modified();
     });
     code.addEventListener("input", () => {
       job.color = code.value.toUpperCase();
       if (hex.test(job.color)) swatch.value = job.color;
       reset.disabled = false;
+      chips.forEach((chip, i) => chip.setAttribute("aria-pressed", String(job.color === brand[i])));
+      modified();
     });
     refresh();
   }
@@ -138,11 +273,13 @@
       file.title = job.audio;
       add(file, "strong", name);
       add(file, "span", job.audio.slice(0, -name.length));
+      add(file, "small", "", "duplicate");
       appearance(row, job);
       const actions = add(row, "div", "", "actions");
       const move = offset => {
         draft.splice(i + offset, 0, draft.splice(i, 1)[0]);
         drawRows();
+        changed();
         $("rows").children[i + offset].querySelector("select").focus();
       };
       action(actions, "↑", t("W górę", "Move up"), () => move(-1)).disabled = !i;
@@ -150,19 +287,24 @@
       action(actions, "×", t("Usuń z kolejki", "Remove from queue") + " · " + name, () => {
         draft.splice(i, 1);
         drawRows();
+        changed();
       }).className = "danger";
     });
     controls();
+    markDuplicates();
   }
   function appendFiles(paths) {
     if (!paths.length) return;
+    audioDirectory = directoryOf(paths[0]);
     for (const audio of paths) draft.push({audio, ...defaults});
     drawRows();
+    return changed();
   }
   $("clear").addEventListener("click", () => {
     if (draft.length > 1 && !window.confirm(t("Usunąć wszystkie pozycje z kolejki?", "Clear the entire queue?"))) return;
     draft.length = 0;
     drawRows();
+    changed();
   });
   $("apply").addEventListener("click", () => {
     if (!hex.test(defaults.color ?? catalog.colors[defaults.preset])) {
@@ -174,9 +316,72 @@
       Object.assign(job, defaults);
     }
     drawRows();
+    changed();
   });
   $("suggest-output").addEventListener("click", () => suggestOutput(true));
-  $("output-root").addEventListener("input", showDestination);
+  $("output-root").addEventListener("input", () => { showDestination(); changed(true); });
+  $("reserve").addEventListener("input", () => changed(true));
+
+  function markDuplicates() {
+    const seen = new Map(), repeated = new Set();
+    const rows = [...queued, ...draft];
+    rows.forEach((job, i) => {
+      const path = catalog.native_picker ? job.audio.toLowerCase() : job.audio;
+      const key = JSON.stringify([path, job.preset, colorOf(job).toUpperCase()]);
+      if (seen.has(key)) { repeated.add(i); repeated.add(seen.get(key)); }
+      else seen.set(key, i);
+    });
+    const warnings = [...$("accepted-rows").querySelectorAll("small"), ...$("rows").querySelectorAll("small")];
+    warnings.forEach((node, i) => {
+      node.hidden = !repeated.has(i);
+      node.textContent = node.hidden ? "" : t("Duplikat", "Duplicate");
+    });
+    const skipped = rows.length - seen.size;
+    $("duplicates").textContent = [
+      skipped ? t("Powtórzenia zostaną pominięte. Liczba powtórzeń: ", "Repeated jobs will be skipped: ") + skipped : "",
+      draft.length ? t("Dodaj nagrania do kolejki lub wyczyść szkic przed startem.", "Add or clear draft recordings before starting.") : "",
+    ].filter(Boolean).join(" ");
+  }
+  function drawAccepted() {
+    const table = $("accepted-rows");
+    table.replaceChildren();
+    $("queued-count").textContent = String(queued.length);
+    queued.forEach((job, i) => {
+      const row = add(table, "tr");
+      add(row, "td", String(i + 1));
+      const name = add(row, "td", fileName(job.audio));
+      name.title = job.audio;
+      add(name, "small", "", "duplicate");
+      add(row, "td", presetName(job.preset));
+      const cell = add(row, "td");
+      const swatch = add(cell, "input");
+      swatch.type = "color";
+      swatch.value = colorOf(job);
+      swatch.disabled = true;
+      add(cell, "span", colorOf(job));
+      action(add(row, "td"), "×", t("Usuń z kolejki", "Remove from queue") + " · " + fileName(job.audio), () => {
+        queued.splice(i, 1);
+        drawAccepted();
+        changed(true);
+      });
+    });
+    markDuplicates();
+    controls();
+  }
+  $("enqueue").addEventListener("click", async () => {
+    if (!draft.length || !$("render-form").reportValidity()) return;
+    queued.push(...draft.splice(0));
+    drawRows();
+    drawAccepted();
+    $("approved").scrollIntoView?.({block:"nearest"});
+    await changed(true);
+  });
+  $("edit-all").addEventListener("click", () => {
+    draft.unshift(...queued.splice(0));
+    drawRows();
+    drawAccepted();
+    changed(true);
+  });
 
   // The desktop dialog and the local fallback return names only. Never read a File or Blob.
   let target, directory = "", parent = "", audioDirectory = "", outputDirectory = "";
@@ -208,18 +413,18 @@
       for (const entry of data.entries) {
         if (entry.directory) {
           action($("entries"), "›  " + entry.name, entry.path, () => browse(entry.path));
-        } else if (target === "one") {
-          action($("entries"), entry.name, entry.path, () => {
-            appendFiles([entry.path]);
-            $("browser").close();
-          });
-        } else if (target === "many") {
+        } else if (target !== "output") {
           const label = add($("entries"), "label");
           const item = add(label, "input");
           item.type = "checkbox";
           item.value = entry.path;
           choices.push(item);
-          item.addEventListener("change", selectionCount);
+          item.addEventListener("change", () => {
+            if (target === "one" && item.checked) {
+              for (const other of choices) if (other !== item) other.checked = false;
+            }
+            selectionCount();
+          });
           add(label, "span", entry.name);
         }
       }
@@ -233,7 +438,10 @@
     const output = mode === "output";
     $("browser-title").textContent = output ? t("Nowy folder wyników", "New output folder")
       : mode === "many" ? t("Dodaj pliki", "Add files") : t("Dodaj kolejny", "Add another");
-    $("selection").hidden = mode !== "many";
+    $("selection").hidden = output;
+    $("select-all-label").hidden = mode !== "many";
+    $("browse-tip").textContent = output ? t("Wybierz folder nadrzędny i podaj nową nazwę.", "Choose a parent and enter a new name.")
+      : t("Wybierz pliki poniżej.", "Choose files below.");
     $("new-folder").hidden = !output;
     if (output) {
       const path = $("output-root").value;
@@ -251,16 +459,71 @@
     controls();
     try {
       const {paths} = await api("/api/pick-audio", {multiple});
-      appendFiles(paths);
-    } catch (error) {
+      await appendFiles(paths);
+    } catch {
       await openBrowser(multiple ? "many" : "one");
-      showError("browse-error", error.message + " " + t("Wybierz pliki poniżej.", "Choose files below."));
     } finally { picking = false; controls(); }
   }
   $("add-files").addEventListener("click", () => pick(true));
   $("add-one").addEventListener("click", () => pick(false));
+  // Browsers hide absolute paths. Only names, byte counts and timestamps leave
+  // this event. Resolve the entire selection in one user-confirmed directory.
+  const dropZone = $("drop-zone");
+  window.addEventListener("dragover", event => {
+    if (!event.dataTransfer?.types.includes("Files")) return;
+    event.preventDefault();
+    dropZone.dataset.over = String(dropZone.contains(event.target) && !$("settings").disabled);
+  });
+  window.addEventListener("dragleave", () => { dropZone.dataset.over = "false"; });
+  window.addEventListener("drop", async event => {
+    if (!event.dataTransfer?.types.includes("Files")) return;
+    event.preventDefault();
+    dropZone.dataset.over = "false";
+    if (!dropZone.contains(event.target) || $("settings").disabled) return;
+    const files = Array.from(event.dataTransfer.files, f => ({name:f.name, size:f.size, modified:f.lastModified}));
+    if (!files.length || files.some(f => !/\.(wav|mp3)$/i.test(f.name))) {
+      showError("error", t("Upuść pliki WAV lub MP3 z jednego folderu.", "Drop WAV or MP3 files from a single folder."));
+      return;
+    }
+    picking = true;
+    controls();
+    showError("error", "");
+    try {
+      let folder = audioDirectory;
+      const match = () => api("/api/drop-match", {directory:folder, files});
+      let found = folder ? await match().catch(() => null) : null;
+      if (!found && catalog.native_picker) {
+        if (!window.confirm(t("Przeglądarka ukrywa ścieżki. Wskaż folder upuszczonych nagrań w Windows.",
+          "The browser hides paths. Select the folder containing the dropped recordings in Windows."))) return;
+        const {paths} = await api("/api/pick-folder", {});
+        if (!paths.length) return;
+        folder = paths[0];
+        found = await match();
+      }
+      if (!found) throw new Error();
+      if (window.confirm(t("Potwierdź folder i liczbę nagrań", "Confirm folder and recording count") +
+          "\n" + folder + "\n" + found.paths.length + " · " + files[0].name)) await appendFiles(found.paths);
+    } catch {
+      showError("error", t("Nie udało się potwierdzić ścieżek. Wybierz nagrania przez „Dodaj pliki”.",
+        "Could not confirm paths. Use Add files to select the recordings."));
+    } finally { picking = false; controls(); }
+  });
   $("browse-files").addEventListener("click", () => openBrowser("many"));
-  $("browse-output").addEventListener("click", () => openBrowser("output"));
+  $("browse-output").addEventListener("click", async () => {
+    if (!catalog.native_picker) return openBrowser("output");
+    picking = true;
+    controls();
+    try {
+      const {paths} = await api("/api/pick-folder", {});
+      if (!paths.length) return;
+      outputDirectory = paths[0];
+      const name = fileName($("output-root").value) || "Waveform";
+      $("output-root").value = outputDirectory.replace(/[/\\]$/, "") + "\\" + name;
+      showDestination();
+      await changed(true);
+    } catch { await openBrowser("output"); }
+    finally { picking = false; controls(); }
+  });
   $("all-files").addEventListener("change", () => {
     for (const item of choices) item.checked = $("all-files").checked;
     selectionCount();
@@ -284,32 +547,41 @@
     const separator = directory.includes("\\") ? "\\" : "/";
     $("output-root").value = directory.replace(/[/\\]$/, "") + separator + name;
     showDestination();
+    changed(true);
     $("browser").close();
     $("output-root").focus();
   });
 
   function render(next) {
     const finished = state.busy && !next.busy;
+    if (next.busy && !state.busy) switchTab("run");
     state = next;
     controls();
-    $("render-form").hidden = state.busy;
     $("results").dataset.busy = String(state.busy);
-    $("results").hidden = !state.jobs.length;
     if (finished) suggestOutput();
-    if (state.error) showError("error", state.error);
+    showError("queue-error", state.error);
     const jobs = state.jobs;
     const count = key => jobs.filter(job => job.state === key).length;
     const active = jobs.findIndex(job => job.state === "RUNNING");
     const labels = {
       QUEUED: t("Oczekuje", "Queued"), RUNNING: t("Renderowanie", "Rendering"),
       SUCCEEDED: t("Gotowe", "Succeeded"), FAILED: t("Błąd", "Failed"),
-      NOT_ATTEMPTED: t("Pominięte", "Not attempted")
+      NOT_ATTEMPTED: t("Pominięte", "Not attempted"), INTERRUPTED: t("Przerwane", "Interrupted")
     };
     $("active").textContent = state.busy
       ? (active < 0 ? t("Przygotowanie kolejki", "Preparing queue")
         : labels.RUNNING + " " + (active + 1) + "/" + jobs.length + " · " + fileName(jobs[active].audio))
       : t("Wyniki ostatniej kolejki", "Last queue results");
-    $("summary").textContent = ["SUCCEEDED", "FAILED", "NOT_ATTEMPTED"].map(k => labels[k] + " " + count(k)).join(" · ");
+    const completed = count("SUCCEEDED") + count("FAILED");
+    const frames = jobs[active]?.percent;
+    const percent = Math.floor((100 * completed + (frames ?? 0)) / (jobs.length || 1));
+    $("progress-box").hidden = !jobs.length;
+    $("progress").value = percent;
+    $("percent").textContent = t("Postęp kolejki ", "Queue progress ") + percent + "%" +
+      (frames != null ? t(" · bieżący plik ", " · current file ") + frames + "%" : "");
+    $("summary").textContent = ["SUCCEEDED", "FAILED", "NOT_ATTEMPTED", "INTERRUPTED"].filter(k => count(k))
+      .map(k => labels[k] + " " + count(k)).join(" · ") +
+      (state.duplicates?.length ? t(" · pominięte duplikaty ", " · skipped duplicates ") + state.duplicates.join(", ") : "");
     $("batch-output").textContent = state.output_root || "";
     const serialized = JSON.stringify(jobs);
     if (lastJobs === serialized) return;
@@ -323,6 +595,12 @@
       add(title, "span", labels[job.state], "state").dataset.state = job.state;
       add(card, "p", presetName(job.preset) + " · " + (job.color || catalog.colors[job.preset]), "hint");
       if (job.error) add(card, "p", job.error, "error");
+      if (catalog.native_picker && job.state === "SUCCEEDED" && job.mov) {
+        action(card, t("Pokaż w folderze", "Show in folder"), job.mov, async () => {
+          try { await api("/api/reveal", {index:i, output_root: next.output_root}); }
+          catch (error) { showError("error", error.message); }
+        });
+      }
       const details = add(card, "details");
       details.open = !!expanded[i];
       add(details, "summary", t("Ścieżki plików", "File paths"));
@@ -350,7 +628,7 @@
     event.preventDefault();
     if (state.busy || submitting || picking || !connected) return;
     const output_root = $("output-root").value;
-    if (!draft.length || !output_root.trim()) {
+    if (!queued.length || draft.length || !output_root.trim()) {
       showError("error", t("Dodaj nagrania i wybierz nowy folder wyników.", "Choose recordings and a fresh output folder."));
       return;
     }
@@ -359,9 +637,16 @@
     controls();
     showError("error", "");
     try {
-      const accepted = await api("/api/start", {jobs: draft, output_root});
-      draft.length = 0;
+      await flush();
+      const accepted = await api("/api/start", {jobs: queued, output_root, revision});
+      revision++;
+      queued.length = 0;
+      $("output-root").value = suggestedRoot = "";
+      showDestination();
+      saved = JSON.stringify(editor());
       drawRows();
+      drawAccepted();
+      switchTab("run");
       render(accepted);
     } catch (error) {
       showError("error", error.message);
@@ -382,11 +667,13 @@
       $("defaults").replaceChildren();
       appearance($("defaults"), defaults);
       drawRows();
+      drawAccepted();
+      drawProfiles();
       lastJobs = "";
       render(state);
     }
   }
-  $("lang").addEventListener("change", translate);
+  $("lang").addEventListener("change", () => { translate(); changed(); });
   async function init() {
     if (!token) {
       showError("error", t("Otwórz pełny adres z terminala razem z #token.", "Open the full terminal URL including #token."));
@@ -394,9 +681,26 @@
     }
     try {
       catalog = await api("/api/presets");
-      defaults.preset = catalog.baseline;
+      const ws = await api("/api/workspace");
+      revision = ws.revision;
+      persistent = ws.persistent;
+      const previous = ws.editor;
+      Object.assign(defaults, previous.defaults || {preset: catalog.baseline});
+      draft.push(...previous.draft);
+      queued.push(...previous.queued);
+      for (const [name, profile] of Object.entries(previous.profiles)) profiles.set(name, profile);
+      $("lang").value = previous.lang;
+      $("reserve").value = String(previous.reserve || 10);
+      $("output-root").value = previous.output || "";
+      if (draft.length || queued.length) audioDirectory = directoryOf((draft[0] || queued[0]).audio);
+      showDestination();
+      state = await api("/api/state");
+      switchTab(state.busy || (state.jobs.length && !draft.length && !queued.length) ? "run" : "edit");
       translate();
-      await suggestOutput();
+      saved = JSON.stringify(editor());
+      ready = true;
+      if (!state.busy && !previous.output) await suggestOutput();
+      await changed(true);
       poll();
     } catch (error) { showError("error", error.message); }
   }

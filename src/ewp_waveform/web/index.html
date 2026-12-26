@@ -20,19 +20,30 @@
     </div>
   </header>
   <main class="wrap">
+    <nav class="tabs">
+      <button id="edit-tab" data-en="1 · Prepare queue">1 · Przygotuj kolejkę</button>
+      <button id="run-tab" data-en="2 · Render and results" disabled>2 · Renderowanie i wyniki</button>
+      <small id="save-status" role="status"></small>
+    </nav>
+    <p id="working" role="status" hidden></p>
     <p id="connection-error" class="error" role="alert" hidden></p>
+    <p id="save-error" class="error" role="alert" hidden></p>
     <p id="error" class="error" role="alert" hidden></p>
     <section id="results" class="panel box" hidden>
       <h2 id="active" role="status"></h2>
+      <div id="progress-box"><progress id="progress" max="100"></progress> <span id="percent"></span></div>
+      <p id="queue-error" class="error" role="alert" hidden></p>
       <p class="hint" id="summary"></p>
+      <p class="hint" data-en="Transparent MOVs are intended for DaVinci Resolve Studio. Many players display alpha incorrectly. We recommend VLC for a quick preview.">Przezroczyste MOV są przeznaczone do DaVinci Resolve Studio. Wiele odtwarzaczy błędnie wyświetla przezroczystość. Do szybkiego podglądu polecamy VLC.</p>
       <p id="batch-output" class="path"></p>
       <div id="jobs"></div>
     </section>
     <form id="render-form">
       <fieldset id="settings" disabled>
-        <section class="queue panel">
+        <div class="left">
+        <section id="drop-zone" class="queue panel">
           <div class="toolbar">
-            <h2><span data-en="Queue">Kolejka</span> <span id="count">0</span></h2>
+            <h2><span data-en="Recordings">Nagrania</span> <span id="count">0</span></h2>
             <button type="button" class="primary" id="add-files"><span aria-hidden="true">＋</span> <span data-en="Add files">Dodaj pliki</span></button>
             <button type="button" id="add-one" data-en="Add another">Dodaj kolejny</button>
           </div>
@@ -40,19 +51,40 @@
             <svg width="150" height="64" viewBox="0 0 150 64" aria-hidden="true">
               <path d="M3 31v2m6-4v6m6-10v14m6-21v28m6-22v16m6-12v8m6-18v28m6-38v48m6-52v56m6-45v34m6-26v18m6-14v10m6-8v6m6-14v22m6-29v36m6-25v14m6-12v10m6-17v24m6-34v44m6-36v28m6-21v14m6-10v6m6-9v12m6-8v4m6-3v2" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
             </svg>
-            <h3 data-en="Choose your recordings">Wybierz nagrania</h3>
+            <h3 data-en="Drop or choose recordings">Upuść lub wybierz nagrania</h3>
             <p data-en="Select one or more WAV or MP3 files. Each file gets its own MOV and JSON.">Zaznacz jeden lub kilka plików WAV lub MP3. Dla każdego powstanie osobny MOV i JSON.</p>
           </div>
           <div id="rows"></div>
           <div class="foot">
             <button type="button" id="browse-files" class="link" data-en="Browse folders">Przeglądaj foldery</button>
-            <button type="button" id="clear" class="link danger" data-en="Clear queue" hidden>Wyczyść kolejkę</button>
+            <button type="button" id="clear" class="link danger" data-en="Clear draft" hidden>Wyczyść szkic</button>
+            <button type="button" id="enqueue" class="primary" data-en="Add to queue">Dodaj do kolejki</button>
           </div>
         </section>
+        <section class="panel box" id="approved" hidden>
+          <div class="split">
+            <h2><span data-en="Queue">Kolejka</span> <span id="queued-count"></span></h2>
+            <button type="button" id="edit-all" data-en="Edit queue">Edytuj kolejkę</button>
+          </div>
+          <div class="table-wrap">
+            <table><thead><tr><th>#</th><th data-en="Recording">Nagranie</th><th data-en="Style">Styl</th><th data-en="Color">Kolor</th><th></th></tr></thead>
+            <tbody id="accepted-rows"></tbody></table>
+          </div>
+          <p id="duplicates" class="hint" role="status"></p>
+          <p id="storage" class="hint" role="status"></p>
+          <button class="primary" type="submit" id="start" data-en="Start queue">Start kolejki</button>
+        </section>
+        </div>
         <aside>
           <section class="panel box">
             <h2 data-en="New file defaults">Ustawienia nowych plików</h2>
+            <div class="split">
+              <select id="profiles" aria-label="Profile / Profiles"></select>
+              <button type="button" id="save-profile" data-en="Save profile">Zapisz profil</button>
+              <button type="button" id="delete-profile" class="link danger" data-en="Delete">Usuń</button>
+            </div>
             <div id="defaults"></div>
+            <p class="hint" data-en="EwP Brand® · Damian uses blue #00AEEF. Select a swatch or enter your own color.">EwP Brand® · Damian ma kolor niebieski #00AEEF. Wybierz próbkę lub wpisz własny kolor.</p>
             <p class="hint" data-en="Approved baseline · Refined Ribbon with ribbon-lut. Other styles are for testing.">Zatwierdzony wzorzec · Refined Ribbon z ribbon-lut. Pozostałe style służą do prób.</p>
             <button type="button" id="apply" data-en="Apply style and color to all">Zastosuj styl i kolor do wszystkich</button>
           </section>
@@ -65,7 +97,9 @@
               <button type="button" class="link" id="suggest-output" hidden data-en="New suggestion">Zaproponuj nowy</button>
             </div>
             <p class="hint" data-en="Use a new folder for each run. Files are processed locally, one at a time.">Każdy przebieg wymaga nowego folderu. Pliki są przetwarzane lokalnie, po kolei.</p>
-            <button class="primary" type="submit" id="start" data-en="Render queue">Renderuj kolejkę</button>
+            <label><span class="caption" data-en="Keep free for editing (GiB, minimum 10)">Zostaw wolne na montaż (GiB, minimum 10)</span>
+              <input id="reserve" type="number" step="1" min="10" max="1000000" required value="10">
+            </label>
             <small>CPU · ProRes 4444 · MOV + JSON</small>
           </section>
         </aside>
@@ -82,10 +116,11 @@
       <input id="browse-path" aria-label="Folder" autocomplete="off" spellcheck="false">
       <button id="browse-go" data-en="Go">Przejdź</button>
     </div>
+    <p id="browse-tip" class="hint"></p>
     <p id="browse-error" class="error" role="alert" hidden></p>
     <div id="entries"></div>
     <div id="selection" class="split">
-      <label><input id="all-files" type="checkbox"> <span data-en="All audio files">Wszystkie nagrania</span></label>
+      <label id="select-all-label"><input id="all-files" type="checkbox"> <span data-en="Select all recordings">Wybierz wszystkie nagrania</span></label>
       <button class="primary" id="choose-files"></button>
     </div>
     <div class="location" id="new-folder">
