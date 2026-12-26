@@ -43,6 +43,7 @@ def _seconds(path: Path) -> float:
 
 def plan_batch(
     root: Path, jobs: list[Selection], presets: dict[str, VisualPreset], reserve: int,
+    *, preview: bool = False,
 ) -> StoragePlan:
     no_link_components(root)
     probe = root
@@ -71,7 +72,7 @@ def plan_batch(
             continue
         # The spike is an estimate. Allow one concurrent working copy and
         # headroom for evidence, analysis and variable-rate output.
-        size = mb / 1024
+        size = mb / 1024 * (1.25 if preview else 1)
         output += size
         scratch = max(scratch, size + 1)
         limits.append(float(max(8, math.ceil(2 * size + 1))))

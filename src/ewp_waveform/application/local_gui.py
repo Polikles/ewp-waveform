@@ -179,7 +179,8 @@ class LocalGUIController:
         for row in editor.queued:
             color = (row.color or self._colors[row.preset]).upper()
             rows[(Path(row.audio), row.preset, color)] = row
-        return plan_batch(root, list(rows.values()), self._styles, editor.reserve)
+        return plan_batch(root, list(rows.values()), self._styles, editor.reserve,
+                          preview=editor.preview)
 
     def storage(self, revision: object) -> dict[str, Any]:
         with self._lock:
@@ -492,6 +493,13 @@ class LocalGUIController:
                     if not artifact.is_file() or artifact.is_symlink():
                         raise ValueError("published artifact unavailable")
                 job.mov, job.result_json = str(mov), str(result)
+                if "preview" in summary:
+                    preview = Path(summary["preview"]["path"])
+                    expected = event.media / "previews" / mov.with_suffix(".mp4").name
+                    _no_symlink_components(preview)
+                    if preview != expected or not preview.is_file():
+                        raise ValueError("unexpected viewing copy")
+                    job.preview = str(preview)
                 log_path = str(evidence)
             job.state = event.state
             job.error = error
@@ -522,6 +530,8 @@ class LocalGUIController:
             args = production.parser(embedded=True).parse_args(argv)
             args.gui_frames = True
             if self._plan is not None:
+                args.gui_preview = self._saved.editor.preview
+                args.gui_idle_percent = self._saved.editor.idle_percent
                 args.reserve_gib = self._plan.reserve
                 if "--max-growth-gib" not in self._extra_options and args.max_growth_gib == 8:
                     args.gui_growth = self._plan.limits
@@ -548,7 +558,7 @@ class LocalGUIController:
                     if job.state in {"QUEUED", "RUNNING"}:
                         job.state = "FAILED" if job.state == "RUNNING" else "NOT_ATTEMPTED"
                         job.error = self._error or "queue ended without terminal observation"
-                        job.mov = job.result_json = ""
+                        job.mov = job.result_json = job.preview = ""
                 self._busy = False
                 try:
                     self._record()

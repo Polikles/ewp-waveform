@@ -32,6 +32,8 @@ class Editor(BaseModel):
     profiles: dict[Annotated[str, Field(min_length=1, max_length=80)], Choice] = {}
     output: str = ""
     reserve: int = Field(default=10, ge=10, le=1000000)
+    preview: bool = False
+    idle_percent: int = Field(default=0, ge=0, le=15)
     draft: list[Selection] = []
     queued: list[Selection] = []
 
@@ -42,6 +44,7 @@ class GUIJob(Selection):
     ] = "QUEUED"
     error: str = ""
     mov: str = ""
+    preview: str = ""
     result_json: str = ""
     log_path: str = ""
 
@@ -74,7 +77,7 @@ class Workspace(BaseModel):
             if job.state in {"RUNNING", "QUEUED"}:
                 state.error = "Queue interrupted. Check previous outputs before retrying."
                 job.state = "INTERRUPTED" if job.state == "RUNNING" else "NOT_ATTEMPTED"
-                job.mov = job.result_json = ""
+                job.mov = job.result_json = job.preview = ""
                 job.error = state.error
         return state
 

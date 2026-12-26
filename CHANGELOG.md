@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Recover local drafts, accepted jobs, profiles and the last queue. Add an
+  explicit queue table, work and results tabs, measured frame progress, Windows
+  result selection, a disk plan and a configurable reserve of at least 10 GiB.
+- Add the six EwP Brand® choices, optional quiet motion on production Refined
+  Ribbon, and silent dark MP4 previews derived from the validated MOV.
+- Confirm dropped paths without uploading audio. Recover Windows dialogs after
+  disconnects, mark repeated jobs, skip duplicates and preserve form errors.
+- Ignore spaces immediately around the grouping separator in project/track IDs
+  so names such as `Episode 01 - voice.wav` publish correctly on Windows.
+
 - Replace separate browser queues with one ordered list. Add Windows single and
   multi-selection by path, local folder checkboxes, PL/EN controls, shared defaults
   and per-file preset and color choices. The approved Refined Ribbon preset

@@ -19,7 +19,8 @@
   const directoryOf = path => path.slice(0, -fileName(path).length).replace(/([^:])[/\\]$/, "$1");
   function editor() {
     return {defaults, draft, queued, profiles: Object.fromEntries(profiles), lang: $("lang").value,
-      output: $("output-root").value, reserve: Number($("reserve").value || 10)};
+      output: $("output-root").value, reserve: Number($("reserve").value || 10), preview: !!$("preview").checked,
+      idle_percent: Number($("idle-percent").value || 0)};
   }
   async function flush() {
     if (!ready || state.busy) return;
@@ -33,6 +34,8 @@
             [defaults,...draft,...queued].some(row => !hex.test(colorOf(row)))) {
           throw new Error(t("Popraw kolor lub rezerwę miejsca.", "Check the color or disk reserve."));
         }
+        if (!Number.isInteger(data.idle_percent) || data.idle_percent < 0 || data.idle_percent > 15)
+          throw new Error(t("Ruch w ciszy przyjmuje wartości od 0 do 15%.", "Choose quiet motion between 0 and 15%."));
         $("save-status").textContent = t("Zapisywanie…", "Saving…");
         const response = await api("/api/workspace", {revision, editor: data});
         revision = response.revision;
@@ -61,9 +64,9 @@
     try {
       const data = await api("/api/storage", {revision});
       if (request !== planning) return;
-      const gb = n => n.toFixed(1) + " GiB";
+      const gb = n => n > 0 && n < 0.1 ? "<0.1 GiB" : n.toFixed(1) + " GiB";
       $("storage").className = data.required > data.free ? "error" : "hint";
-      $("storage").textContent = t("Szacunek MOV ", "Estimated MOV ") + gb(data.output) +
+      $("storage").textContent = t("Szacunek wyników ", "Estimated outputs ") + gb(data.output) +
         t(" · robocze ", " · working space ") + gb(data.scratch) + t(" · rezerwa ", " · reserve ") + gb(data.reserve) +
         t(" · wolne ", " · free ") + gb(data.free) +
         (data.unknown ? t(" · nieznany czas, po 8 GiB na plik: ", " · unknown duration, 8 GiB per file: ") + data.unknown : "") +
@@ -323,6 +326,8 @@
   $("suggest-output").addEventListener("click", () => suggestOutput(true));
   $("output-root").addEventListener("input", () => { showDestination(); changed(true); });
   $("reserve").addEventListener("input", () => changed(true));
+  $("preview").addEventListener("change", () => changed(true));
+  $("idle-percent").addEventListener("input", () => changed());
 
   function markDuplicates() {
     const seen = new Map(), repeated = new Set();
@@ -585,7 +590,7 @@
       : t("Wyniki ostatniej kolejki", "Last queue results");
     const completed = count("SUCCEEDED") + count("FAILED");
     const frames = jobs[active]?.percent;
-    const percent = Math.floor((100 * completed + (frames ?? 0)) / (jobs.length || 1));
+    const percent = Math.min(state.busy ? 99 : 100, Math.floor((100 * completed + (frames ?? 0)) / (jobs.length || 1)));
     $("progress-box").hidden = !jobs.length || (!state.busy && count("SUCCEEDED") !== jobs.length);
     $("progress").value = percent;
     $("percent").textContent = t("Postęp kolejki ", "Queue progress ") + percent + "%" +
@@ -606,8 +611,9 @@
       add(title, "span", labels[job.state], "state").dataset.state = job.state;
       add(card, "p", presetName(job.preset) + " · " + (job.color || catalog.colors[job.preset]), "hint");
       if (job.error) add(card, "p", job.error, "error");
+      if (job.preview) add(card, "code", "MP4 · " + job.preview, "path");
       if (catalog.native_picker && job.state === "SUCCEEDED" && job.mov) {
-        action(card, t("Pokaż w folderze", "Show in folder"), job.mov, async () => {
+        action(card, t("Pokaż w folderze", "Show in folder"), t("Pokaż w folderze", "Show in folder") + " · " + fileName(job.mov), async () => {
           try { await api("/api/reveal", {index:i, output_root: next.output_root}); }
           catch (error) { showError("error", error.message); }
         });
@@ -702,6 +708,8 @@
       for (const [name, profile] of Object.entries(previous.profiles)) profiles.set(name, profile);
       $("lang").value = previous.lang;
       $("reserve").value = String(previous.reserve || 10);
+      $("preview").checked = !!previous.preview;
+      $("idle-percent").value = String(previous.idle_percent || 0);
       $("output-root").value = previous.output || "";
       if (draft.length || queued.length) audioDirectory = directoryOf((draft[0] || queued[0]).audio);
       showDestination();

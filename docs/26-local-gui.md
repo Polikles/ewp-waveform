@@ -19,15 +19,28 @@ installation or tool acquisition happens at launch or when a render starts.
 
 1. Select **Add files** for one or more local WAV/MP3 recordings, or **Add another**
    for a single recording. On Windows use Ctrl or Shift in the system dialog.
-   **Browse folders** offers checkboxes and **All audio files** on every host.
+   **Browse folders** offers checkboxes and **Select all recordings** on every host.
+   You can also drop files from one folder. Confirm the directory when asked.
 2. The approved baseline is **Refined Ribbon** (`iuris-ribbon-refined-production`,
    saved CPU `ribbon-lut`, preset color `#C7E6EC`). Other styles are for testing.
    New rows inherit the current defaults. **Apply style and color to all** replaces
    every queued selection. Each row also has its own style, color swatch, hex
    field and reset arrow. Reset restores the selected preset's color.
-3. Use up/down arrows to change processing order. Removing a row affects only
-   the draft. Select a fresh output folder, then **Render queue**. Accepted jobs
-   move to the results list. Unsubmitted edits are lost on page reload.
+3. Use the six EwP Brand® swatches or any custom color. Save named style and
+   color profiles in the defaults panel. A quiet-motion setting of zero keeps
+   the approved preset. An optional 1–15% visual floor affects baseline entries
+   only, including during digital silence. The audio is never modified.
+4. Order the draft with the arrows and choose **Add to queue**. Check the
+   table. Identical path, style and effective color combinations render once.
+   Add further groups or move the table back to the draft to edit it.
+5. Select a new destination. The Windows folder picker can create a parent.
+   Waveform creates a fresh child for this run. Check the estimate and adjust
+   free space for editing (minimum 10 GiB). Enable a silent, dark MP4 if needed.
+6. Select **Start queue**. The second tab shows progress and the last results.
+   Use **Show in folder** on Windows for a verified MOV. Many players mishandle
+   alpha. Use Resolve Studio for editing and VLC for a quick look. MP4 is opaque.
+7. Wait for **Saved locally** before refreshing. After a server restart, open
+   the newly printed URL. Copy the last batch to the draft for an explicit rerun.
 
 ### Obsługa · Polski
 
@@ -38,9 +51,22 @@ installation or tool acquisition happens at launch or when a render starts.
    `ribbon-lut`. Ustaw styl i kolor przed dodaniem plików lub zastosuj je do
    całej kolejki. W każdym wierszu możesz wybrać inny styl i kolor. Strzałka
    obok kodu koloru przywraca kolor zapisany w wybranym stylu.
-3. Ułóż pliki strzałkami, wybierz nowy folder i kliknij **Renderuj kolejkę**.
-   Usunięcie pozycji z listy zachowuje źródło. Odświeżenie strony przed startem
-   usuwa roboczą listę. Po starcie można wrócić do widoku wyników tym samym adresem.
+3. Możesz upuścić pliki z jednego folderu na panel nagrań. Przeglądarka ukrywa
+   ścieżki, więc potwierdź folder. Wybierz kolor z palety EwP Brand® lub własny.
+   **Zapisz profil** zapamiętuje domyślny styl i kolor. Dla wzorca Refined Ribbon
+   możesz ustawić lekki ruch w ciszy w zakresie 1–15%. Zero zachowuje wzorzec.
+4. Ułóż pliki strzałkami i kliknij **Dodaj do kolejki**. Sprawdź tabelę.
+   Identyczne połączenie ścieżki, stylu i koloru jest renderowane tylko raz.
+   Możesz dodać następną grupę lub wybrać **Edytuj kolejkę**.
+5. **Wybierz folder** pozwala utworzyć folder nadrzędny w Windows. W jego
+   obrębie program tworzy osobny folder wyników. Sprawdź szacunek i ustaw
+   rezerwę na montaż (co najmniej 10 GiB). Opcjonalnie zaznacz podgląd MP4.
+6. **Start kolejki** otwiera drugą kartę z postępem. **Pokaż w folderze**
+   wskazuje gotowy MOV w Eksploratorze. Wiele odtwarzaczy błędnie wyświetla
+   przezroczystość. Do montażu użyj Resolve Studio, do podglądu VLC lub
+   nieprzezroczystego, niemego MP4 na ciemnym tle.
+7. Zaczekaj na **Zapisano lokalnie** przed odświeżeniem. Po restarcie serwera
+   otwórz nowy adres z terminala. Możesz skopiować ostatnią kolejkę do szkicu.
 
 ### Queue contract
 
@@ -56,8 +82,8 @@ the browser. Each file produces an independent asset even with a shared episode
 prefix. Dual-peak display from aligned mono inputs or a stereo source is future
 work. The current workflow does not identify or separate speakers.
 
-The output picker chooses an existing parent
-and a new folder name; it does not create that folder itself. Existing roots and
+The Windows folder dialog can create a parent. The browser fallback chooses
+an existing parent and a new folder name. Existing run roots and
 roots inside Git are refused. No files are uploaded to the browser or a remote
 service, mixed, edited or modified. Inputs may share names or refer to the same
 source with different presets. Input durations need not match.
@@ -68,7 +94,7 @@ preserved wherever the host supports them, including new output folder names.
 Whitespace-only fields are empty. Whitespace before an absolute root is not
 silently repaired into a different path; existing absolute-path validation applies.
 
-The queue shows QUEUED, RUNNING, SUCCEEDED, FAILED and NOT_ATTEMPTED states. A
+The queue shows QUEUED, RUNNING, SUCCEEDED, FAILED, INTERRUPTED and NOT_ATTEMPTED states. A
 success displays its validated transparent ProRes 4444 MOV and schema-valid result
 JSON paths as selectable text. Open these paths in the local filesystem/NLE;
 the service intentionally has no arbitrary-file download endpoint. A failed
@@ -78,6 +104,41 @@ production failure details remain in the retained per-entry logs.
 Multi-entry output roots contain independent numbered trees `tracks/01/output`,
 `tracks/02/output`, … and `logs/01`, `logs/02`, … . A one-entry production run
 uses `output` and `logs` directly. Published siblings are never retried or rewritten.
+
+### Local state, space and preview
+
+- The browser saves editor settings, named color/style choices, drafts, the
+  accepted table and the latest queue snapshot to `state/Waveform queue.json`
+  in the selected data root (standalone default under `~/.ewp-waveform`).
+  This private file contains local paths and diagnostics. Keep it out of Git.
+  Recovery writes use a same-directory replacement. Malformed files are
+  preserved. Use one server for a given data directory. Stale tab revisions
+  are rejected. No media or authentication token is serialized.
+- Authenticated GET/POST `/api/workspace` reads or saves editor data. A browser
+  start includes its revision and the matching accepted table. Repeated effective
+  jobs keep their first position. The result lists skipped one-based indices.
+  CLI semantics are unchanged. `/api/drop-match` checks name, size and timestamp
+  under a selected folder. These are selection hints, not proof of identity.
+  Confirm the actual path before accepting. If metadata differs, use Add files.
+  `/api/pick-folder` takes an empty JSON object. Disconnects release the dialog.
+  `/api/reveal` takes a zero-based result index and the current output root.
+  It can only select a successful MOV in that job's own output tree.
+- `/api/storage` estimates WAV costs from the existing spike rate scaled by
+  canvas and fps. The browser repeats admission at start. The model sums
+  unique estimated outputs, adds the largest temporary copy plus 1 GiB and
+  the chosen reserve. MP4 adds a planning allowance of 25%. A known-duration
+  job gets a growth ceiling of at least 8 GiB or twice its estimated output
+  plus 1 GiB rounded up. MP3 and unreadable or unsupported WAV headers retain
+  the 8 GiB fallback. These are estimates. Runtime monitoring still fences
+  dispatch on storage failure. There is no automatic file deletion.
+- Queue progress weights jobs equally. Serial spectrum and temporal renders
+  report actual frames every 300 frames plus first and last, capped at 99%
+  until verification. Unsupported phases have no interpolated percentage.
+  Failed batches show terminal counts. Timing history and ETA remain deferred.
+- Optional MP4 copies are silent H.264 on #081018, encoded from verified
+  transparent MOVs, probed for stream format, frames, dimensions and duration,
+  then published in a separate `previews` directory. They require libx264
+  and filesystem hard links. The canonical result still describes the MOV.
 
 ## Technical decisions
 
@@ -128,10 +189,10 @@ multi-user authentication system or sandbox. Do not share the launch token.
 Keep the terminal service alive until the queue is finished. Closing or reloading
 the browser does not cancel jobs; reopen the same complete launch URL to inspect
 the current queue. Stop the service only while idle. There is deliberately no
-cancel button, destructive cleanup, automatic retry, persisted queue scheduler,
-resume UI or retained cross-restart history in this first slice. A fresh server
-has a fresh token and empty in-memory status, while existing output/log files
-remain on disk. Existing CLI recovery semantics are not changed.
+cancel button, destructive cleanup, automatic retry or persisted queue scheduler.
+A fresh server issues a new token, restores the last saved queue and marks
+previously active work interrupted. No jobs are restarted automatically.
+Existing CLI recovery semantics are unchanged.
 
 ## Verification boundaries
 

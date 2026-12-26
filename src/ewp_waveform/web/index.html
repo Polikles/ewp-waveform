@@ -88,6 +88,9 @@
             <p class="hint" data-en="EwP Brand® · Damian uses blue #00AEEF. Select a swatch or enter your own color.">EwP Brand® · Damian ma kolor niebieski #00AEEF. Wybierz próbkę lub wpisz własny kolor.</p>
             <p class="hint" data-en="Approved baseline · Refined Ribbon with ribbon-lut. Other styles are for testing.">Zatwierdzony wzorzec · Refined Ribbon z ribbon-lut. Pozostałe style służą do prób.</p>
             <button type="button" id="apply" data-en="Apply style and color to all">Zastosuj styl i kolor do wszystkich</button>
+            <label><span class="caption" data-en="Quiet motion for all baseline jobs (0–15%, 0 keeps the preset)">Ruch w ciszy dla całej kolejki Refined Ribbon (0–15%, 0 zachowuje wzorzec)</span>
+              <input id="idle-percent" type="number" step="1" min="0" max="15" required value="0">
+            </label>
           </section>
           <section class="panel box">
             <h2 data-en="Output folder">Folder wyników</h2>
@@ -101,6 +104,7 @@
             <label><span class="caption" data-en="Keep free for editing (GiB, minimum 10)">Zostaw wolne na montaż (GiB, minimum 10)</span>
               <input id="reserve" type="number" step="1" min="10" max="1000000" required value="10">
             </label>
+            <label><input id="preview" type="checkbox"> <span data-en="Also save a silent MP4 on a dark background">Dodaj niemy podgląd MP4 na ciemnym tle</span></label>
             <small>CPU · ProRes 4444 · MOV + JSON</small>
           </section>
         </aside>

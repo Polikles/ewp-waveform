@@ -94,6 +94,11 @@ def test_gui_http_real_ordered_presets_and_input_failure(
             if colored:
                 for i in range(2):
                     payload["jobs"][i]["color"] = colors[i].lower()
+                _, saved = request("/api/workspace", {"revision": 0, "editor": {
+                    "queued": payload["jobs"], "output": str(root), "preview": True,
+                    "idle_percent": 3,
+                }})
+                payload["revision"] = saved["revision"]
         start = time.monotonic()
         status, accepted = request("/api/start", payload)
         assert status == 202 and accepted["busy"]
@@ -184,6 +189,23 @@ def test_gui_http_real_ordered_presets_and_input_failure(
                 lut = result["performance"]["extras"]["ribbon_finish_lut"]
                 assert lut["qualification"]["passed"]
             _transparent_mov(Path(job["mov"]), ffmpeg, ffprobe, 6)
+            if colored:
+                if uses_lut:
+                    assert result["resolved_visual_config"]["fixed_axis_recipe"][
+                        "idle_activity"
+                    ] == 0.03
+                else:
+                    assert "--idle-activity" not in selected["argv"]
+                viewing = Path(job["preview"])
+                assert viewing.parent == root / "tracks" / f"{index:02d}" / "previews"
+                assert publication["preview"] == identity(viewing)
+                assert viewing.suffix == ".mp4"
+                probe = json.loads((logs / "preview-probe/stdout.txt").read_bytes())
+                stream, = probe["streams"]
+                assert stream["codec_name"] == "h264" and stream["pix_fmt"] == "yuv420p"
+                assert int(stream["nb_read_frames"]) == 6
+            else:
+                assert not job["preview"] and "preview" not in publication
             publications.append(publication)
         assert sources == [(identity(p), p.stat().st_mtime_ns) for p in ordered]
         held = frozen_tree(root)

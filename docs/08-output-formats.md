@@ -187,8 +187,8 @@ background and conversion settings separately; do not overwrite the masters.
 
 A viewing copy can be regenerated from an existing MOV without audio re-analysis
 or waveform rendering, retaining that master's normalization and mapping context.
-Automatic transparent MOV plus optional MP4 companion export remains a **future
-requirement**, not a current CLI option. See the [delivery and manuals roadmap](
-99-roadmap.md#output-delivery-and-manuals--future-only). Full user manuals will be
+The [local GUI](26-local-gui.md#local-state-space-and-preview) offers a dark
+MP4 companion for new jobs. CLI conversion and regeneration from an older
+master still use the external workflow above. Full user manuals will be
 separate CLI and GUI documents later; this focused conversion recipe is not either
 manual.

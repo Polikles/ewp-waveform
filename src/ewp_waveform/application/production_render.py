@@ -488,6 +488,9 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
         )
         if color:
             render_argv.extend(("--waveform-color", color))
+        idle = getattr(args, "gui_idle_percent", 0) if requested_preset is None else 0
+        if idle:
+            render_argv.extend(("--idle-activity", str(idle / 100)))
         save(
             evidence / "request.json",
             {
@@ -539,6 +542,10 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
                 raise ValueError("invalid publication helper response")
             if color and summary["resolved_visual_config"]["color"] != color:
                 raise ValueError("published color differs from requested job")
+            if idle and summary["resolved_visual_config"]["fixed_axis_recipe"][
+                "idle_activity"
+            ] != idle / 100:
+                raise ValueError("published idle activity differs from requested job")
             if settings:
                 if summary["preset"]["name"] != settings["effective_preset"]["name"]:
                     raise ValueError("published preset differs from requested job")
@@ -549,6 +556,39 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
             if _blocks_queue(exc):
                 raise
             raise StorageObservationError(f"publication readback failed: {exc}") from exc
+        if getattr(args, "gui_preview", False):
+            from fractions import Fraction
+
+            from ewp_waveform.config.filenames import no_link_components
+            from ewp_waveform.ffmpeg.viewing import ViewingCopy
+
+            # Only the verified master feeds the viewing copy. Never replace
+            # it or amend the canonical result with an unvalidated artifact.
+            master = Path(summary["output"]["path"])
+            metadata = json.loads(Path(summary["result_json"]).read_bytes())
+            valid = metadata["validation"]
+            viewing = ViewingCopy(
+                valid["width"], valid["height"], valid["frames"],
+                Fraction(str(metadata["resolved_visual_config"]["fps"])),
+            )
+            temporary = media / "tmp" / "preview.mp4"
+            destination = media / "previews" / master.with_suffix(".mp4").name
+            no_link_components(temporary)
+            no_link_components(master)
+            command(viewing.encode(ffmpeg, master, temporary),
+                    evidence / "preview-encode", args.timeout_seconds, helper="preview")
+            check = evidence / "preview-probe"
+            command(viewing.probe(ffprobe, temporary), check,
+                    args.timeout_seconds, helper="preview-probe")
+            if (check / "stderr.txt").stat().st_size:
+                raise StorageObservationError("preview decode diagnostics")
+            viewing.validate((check / "stdout.txt").read_bytes())
+            verify(summary["output"])
+            destination.parent.mkdir(exist_ok=False)
+            no_link_components(destination)
+            os.link(temporary, destination)
+            temporary.unlink()
+            summary["preview"] = identity(destination)
         verify(before)
         if audio.stat().st_mtime_ns != source_mtime:
             raise ValueError("source modification time changed")
