@@ -11,6 +11,8 @@ from numpy.typing import NDArray
 
 from ewp_waveform.application import render as pipeline
 from ewp_waveform.application.service import render
+from ewp_waveform.ffmpeg.process import require_tool
+from ewp_waveform.ffmpeg.ribbon_lut import probe_geq_sampling
 from ewp_waveform.identity import sha256_file
 from tests.integration.test_render import _job_status
 from tests.integration.test_ribbon_controls import _preset
@@ -103,6 +105,7 @@ def test_real_pool_preserves_finished_reflection_horizon_and_silence(
 
     monkeypatch.setattr(pipeline, "raster_field_columns", capture)
     body: NDArray[np.float64] | None = None
+    sampling = probe_geq_sampling(str(require_tool("ffmpeg")))
     for workers in (1, 2):
         monkeypatch.setattr(pipeline, "_job_workers", lambda performance, n=workers: n)
         payload = render(source, output_dir=tmp_path / f"jobs{workers}", **common)[0]
@@ -128,7 +131,18 @@ def test_real_pool_preserves_finished_reflection_horizon_and_silence(
             padded = 160 + 2 * pad
             raw = np.frombuffer(raw_masks[4], np.uint8).reshape(padded, padded, 2)
             body = raw.mean(axis=2)[pad : pad + 160, pad : pad + 160]
+            # The production GEQ samples the *cropped* mask. Some builds clamp
+            # the last coordinate. Use the independent executable witness,
+            # never the observed render or a version guess, to predict coverage.
+            if sampling.mode == "smear":
+                body[:, -1] = body[:, -2]
+                body[-1] = body[-2]
         assert body is not None
+        if sampling.mode == "smear":
+            # Neither outer column intersects the 96% horizon. Verify the
+            # entire edge, including the partially transparent halo.
+            np.testing.assert_array_equal(png[4, :, -1, 3], png[4, :, -2, 3])
+            np.testing.assert_array_equal(png[4, -1, :, 3], png[4, -2, :, 3])
         _assert_body_and_halo(png[4], body)
         _assert_body_and_halo(rgba[4], body)
         assert np.any(png[..., 3] == 0), "background alpha alone is insufficient"

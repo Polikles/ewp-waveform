@@ -27,8 +27,10 @@ supersedes older status and next-task suggestions below.
   remote identities. Keep at most one active task branch. Gradually retire
   reachable, unused branches toward 2–3 total without losing retained work.
   Work locally. If Hermes is needed later, synchronize its Hyper-V VM first.
-- [ ] QA1. Diagnose the two dark/light alpha assertions on local WSL and compare
-  with native Windows. Preserve the alpha contract. No performance campaign here.
+- [x] QA1. Local WSL FFmpeg clamps the final coordinate, native Windows
+  samples it directly. The independent GEQ probe now drives the coverage oracle
+  with exact checks on the clamped edges. Both hosts passed all eight appearance
+  tests. Renderer, alpha contract and benchmarks unchanged.
 - [ ] G2a. Repair native file selection after rendering, repeated clicks, refresh,
   cancel, lost focus, a 600-second picker timeout and disconnects (WinError
   10053). Release stale busy state. Avoid second writes and traceback noise
