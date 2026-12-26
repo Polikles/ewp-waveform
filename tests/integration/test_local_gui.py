@@ -110,6 +110,7 @@ def test_gui_http_real_ordered_presets_and_input_failure(
         assert busy.value.code == 409
         snapshots = []
         first_held = None
+        visible: dict[Path, dict[str, Any]] = {}
         deadline = time.monotonic() + 120
         while time.monotonic() < deadline:
             tick = time.monotonic()
@@ -118,6 +119,10 @@ def test_gui_http_real_ordered_presets_and_input_failure(
             snapshots.append(state)
             if state["jobs"][0]["state"] == "SUCCEEDED" and first_held is None:
                 first_held = frozen_tree(root / "tracks/01/output", root / "logs/01")
+                if colored:
+                    for kind in ("mov", "result_json", "preview"):
+                        path = Path(state["jobs"][0][kind])
+                        visible[path] = identity(path)
             if not state["busy"]:
                 break
             time.sleep(0.05)
@@ -138,6 +143,7 @@ def test_gui_http_real_ordered_presets_and_input_failure(
                     restored.published_mov(index, str(tmp_path))
         if bad_index != 0:
             assert first_held == frozen_tree(root / "tracks/01/output", root / "logs/01")
+            assert visible == {path: identity(path) for path in visible}
         ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
         assert ffmpeg and ffprobe
         previous_end = 0
@@ -197,7 +203,12 @@ def test_gui_http_real_ordered_presets_and_input_failure(
                 else:
                     assert "--idle-activity" not in selected["argv"]
                 viewing = Path(job["preview"])
-                assert viewing.parent == root / "tracks" / f"{index:02d}" / "previews"
+                master = Path(job["mov"])
+                assert viewing.parent == master.parent == root / "output"
+                assert viewing.stem == master.stem
+                assert Path(job["result_json"]) == master.with_name(master.stem + "_results.json")
+                assert result["outputs"][0]["path"] == str(master)
+                assert not list((root / "tracks").glob("*/output/*/*.mov"))
                 assert publication["preview"] == identity(viewing)
                 assert viewing.suffix == ".mp4"
                 probe = json.loads((logs / "preview-probe/stdout.txt").read_bytes())
@@ -213,6 +224,28 @@ def test_gui_http_real_ordered_presets_and_input_failure(
             request("/api/start", payload)
         assert collision.value.code == 409
         assert frozen_tree(root) == held
+        if colored:
+            # Start a one-item batch with MP4 off. The preceding mixed batch
+            # stays independently available after the new run and a restart.
+            following = tmp_path / "next"
+            previous = request("/api/workspace")[1]
+            row = payload["jobs"][0]
+            _, saved = request("/api/workspace", {"revision": previous["revision"], "editor": {
+                "queued": [row], "output": str(following), "preview": False,
+            }})
+            request("/api/start", {"revision": saved["revision"], "jobs": [row],
+                                   "output_root": str(following)})
+            controller.wait(60)
+            new_job, = request("/api/state")[1]["jobs"]
+            assert new_job["state"] == "SUCCEEDED" and not new_job["preview"]
+            assert Path(new_job["mov"]).parent == following / "output"
+            assert not list(following.rglob("*.mp4"))
+            earlier, = request("/api/history")[1]
+            assert earlier["jobs"] == state["jobs"]
+            restart = LocalGUIController(data_root=data)
+            assert restart.history() == [earlier]
+            assert restart.published_mov(0, str(root)) == Path(state["jobs"][0]["mov"])
+            assert frozen_tree(root) == held
         (tmp_path / "gui-summary.json").write_text(json.dumps({
             "status": "PASSED", "state": state, "publications": publications,
             "responsive_snapshots": len(snapshots), "source_unchanged": True,

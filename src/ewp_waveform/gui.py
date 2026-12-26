@@ -6,11 +6,9 @@ import argparse
 import contextlib
 import hmac
 import json
-import os
 import secrets
 import select
 import socket
-import subprocess
 import sys
 import threading
 import webbrowser
@@ -26,7 +24,7 @@ from ewp_waveform.application.local_gui import (
     browse,
     match_drop,
 )
-from ewp_waveform.native_picker import pick_audio
+from ewp_waveform.native_picker import pick_audio, reveal_file
 
 MAX_REQUEST_BYTES = 1024 * 1024  # JSON metadata only, including long Unicode paths
 ASSETS = {
@@ -34,6 +32,7 @@ ASSETS = {
     "/index.html": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
+    "/gear.svg": ("gear.svg", "image/svg+xml"),
 }
 WEB_ROOT = Path(__file__).with_name("web")
 
@@ -84,9 +83,12 @@ class LocalGUIHandler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        # Permit only the embedded motion rule in the original EwP gear.
+        motion = (" 'sha256-+ofmwl8C0LfVC0NWIY+m/gaSyXmSOBladdCFOJyIBis='"
+                  if content_type == "image/svg+xml" else "")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+            f"default-src 'none'; script-src 'self'; style-src 'self'{motion}; connect-src 'self'; "
             "img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
         )
         self.send_header("Connection", "close")
@@ -97,6 +99,15 @@ class LocalGUIHandler(BaseHTTPRequestHandler):
             self.end_headers()
             if self.command != "HEAD":
                 self.wfile.write(body)
+            # A header refusal can race the client's final TCP packet. On
+            # Windows an immediate close with unread bytes can reset the
+            # response. Finish sending first, then discard at most one small
+            # packet without ever interpreting it as JSON or another request.
+            if self.command == "POST" and status >= 400:
+                with contextlib.suppress(OSError):
+                    self.connection.shutdown(socket.SHUT_WR)
+                    self.connection.settimeout(0.1)
+                    self.connection.recv(4096)
 
     def _disconnected(self) -> bool:
         if self.server.closing.is_set():
@@ -144,6 +155,8 @@ class LocalGUIHandler(BaseHTTPRequestHandler):
         try:
             if path == "/api/state":
                 self._reply(200, self.server.controller.snapshot())
+            elif path == "/api/history":
+                self._reply(200, self.server.controller.history())
             elif path == "/api/workspace":
                 self._reply(200, self.server.controller.workspace())
             elif path == "/api/presets":
@@ -224,9 +237,7 @@ class LocalGUIHandler(BaseHTTPRequestHandler):
                 }:
                     raise ValueError("expected Windows queue result index and output_root")
                 mov = self.server.controller.published_mov(payload["index"], payload["output_root"])
-                subprocess.Popen([str(Path(os.environ["SYSTEMROOT"]) / "explorer.exe"),
-                                  "/select,", str(mov)])
-                self._reply(200, {"ok": True})
+                self._reply(200, {"ok": True, "foreground": reveal_file(mov)})
                 return
             if path in {"/api/pick-audio", "/api/pick-folder"}:
                 folder = path == "/api/pick-folder"

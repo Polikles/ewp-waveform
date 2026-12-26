@@ -11,6 +11,10 @@ supersedes older status and next-task suggestions below.
 
 ### Owner review of 873c61d and follow-up
 
+- [ ] QA6. Investigate intermittent Windows 10053 while refusing a malformed
+  HTTP request in the local test suite. Recheck error delivery without
+  relaxing the body contract, consuming oversized data or retrying requests.
+
 - [x] G7, G9–G13 and G16 passed their operator checks, subject to the
   refinements below. G13 switched to progress automatically. The terminal
   was clean. G14 selected the correct file and VLC played the MOV.

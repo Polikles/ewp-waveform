@@ -34,10 +34,14 @@
       <div id="progress-box"><progress id="progress" max="100"></progress> <span id="percent"></span></div>
       <p id="queue-error" class="error" role="alert" hidden></p>
       <p class="hint" id="summary"></p>
-      <p class="hint" data-en="Transparent MOVs are intended for DaVinci Resolve Studio. Many players display alpha incorrectly. We recommend VLC for a quick preview.">Przezroczyste MOV są przeznaczone do DaVinci Resolve Studio. Wiele odtwarzaczy błędnie wyświetla przezroczystość. Do szybkiego podglądu polecamy VLC.</p>
+      <p class="hint" data-en="Transparent MOVs are intended for DaVinci Resolve Studio. Many players display alpha incorrectly. I recommend VLC for a quick preview.">Przezroczyste MOV są przeznaczone do DaVinci Resolve Studio. Wiele odtwarzaczy błędnie wyświetla przezroczystość. Do szybkiego podglądu polecam VLC.</p>
       <p id="batch-output" class="path"></p>
       <button type="button" id="copy-queue" data-en="Copy last queue to draft">Skopiuj ostatnią kolejkę do szkicu</button>
       <div id="jobs"></div>
+      <section id="past" hidden>
+        <h2 data-en="Earlier queues">Poprzednie kolejki</h2>
+        <div id="history"></div>
+      </section>
     </section>
     <form id="render-form">
       <fieldset id="settings" disabled>
@@ -53,7 +57,7 @@
               <path d="M3 31v2m6-4v6m6-10v14m6-21v28m6-22v16m6-12v8m6-18v28m6-38v48m6-52v56m6-45v34m6-26v18m6-14v10m6-8v6m6-14v22m6-29v36m6-25v14m6-12v10m6-17v24m6-34v44m6-36v28m6-21v14m6-10v6m6-9v12m6-8v4m6-3v2" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
             </svg>
             <h3 data-en="Drop or choose recordings">Upuść lub wybierz nagrania</h3>
-            <p data-en="Select one or more WAV or MP3 files. Each file gets its own MOV and JSON.">Zaznacz jeden lub kilka plików WAV lub MP3. Dla każdego powstanie osobny MOV i JSON.</p>
+            <p data-en="On the first drop, select the source folder. I only use paths and file metadata for selection.">Przy pierwszym upuszczeniu wskaż folder nagrań. Do wyboru używam tylko ścieżek i metadanych plików.</p>
           </div>
           <div id="rows"></div>
           <div class="foot">
@@ -85,7 +89,7 @@
               <button type="button" id="delete-profile" class="link danger" data-en="Delete">Usuń</button>
             </div>
             <div id="defaults"></div>
-            <p class="hint" data-en="EwP Brand® · Damian uses blue #00AEEF. Select a swatch or enter your own color.">EwP Brand® · Damian ma kolor niebieski #00AEEF. Wybierz próbkę lub wpisz własny kolor.</p>
+            <p class="hint" data-en="EwP Brand® · Select a swatch or enter your own color.">EwP Brand® · Wybierz próbkę lub wpisz własny kolor.</p>
             <p class="hint" data-en="Approved baseline · Refined Ribbon with ribbon-lut. Other styles are for testing.">Zatwierdzony wzorzec · Refined Ribbon z ribbon-lut. Pozostałe style służą do prób.</p>
             <button type="button" id="apply" data-en="Apply style and color to all">Zastosuj styl i kolor do wszystkich</button>
             <label><span class="caption" data-en="Quiet motion for all baseline jobs (0–15%, 0 keeps the preset)">Ruch w ciszy dla całej kolejki Refined Ribbon (0–15%, 0 zachowuje wzorzec)</span>
@@ -101,11 +105,11 @@
               <button type="button" class="link" id="suggest-output" hidden data-en="New suggestion">Zaproponuj nowy</button>
             </div>
             <p class="hint" data-en="Use a new folder for each run. Files are processed locally, one at a time.">Każdy przebieg wymaga nowego folderu. Pliki są przetwarzane lokalnie, po kolei.</p>
-            <label><span class="caption" data-en="Keep free for editing (GiB, minimum 10)">Zostaw wolne na montaż (GiB, minimum 10)</span>
-              <input id="reserve" type="number" step="1" min="10" max="1000000" required value="10">
+            <label><span class="caption" data-en="Keep free for editing (GB, minimum 11)">Zostaw wolne na montaż (GB, minimum 11)</span>
+              <input id="reserve" type="number" step="1" min="11" max="1073741" required value="11">
             </label>
             <label><input id="preview" type="checkbox"> <span data-en="Also save a silent MP4 on a dark background">Dodaj niemy podgląd MP4 na ciemnym tle</span></label>
-            <small>CPU · ProRes 4444 · MOV + JSON</small>
+            <small id="formats">CPU · ProRes 4444 · MOV + JSON</small>
           </section>
         </aside>
       </fieldset>

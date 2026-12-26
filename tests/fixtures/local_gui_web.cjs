@@ -39,6 +39,7 @@ let pollFailure = false;
 let rejectStart = false;
 let suggestionNumber = 0;
 const listeners = {};
+const session = new Map();
 let ws = {revision:0, persistent:true, editor:{lang:"pl", defaults:null, profiles:{}, output:"", draft:[], queued:[]}};
 const scenario = process.argv[3];
 const requests = [];
@@ -48,12 +49,14 @@ const pickedAudio = browsePath + "/ leading audio.wav";
 const context = {
   document: {documentElement: {}, getElementById: $, createElement: tag => new Element(tag), querySelectorAll: () => []},
   window: {location: {hash: "#test-token"}, setTimeout: (callback) => timers.push(callback), confirm: () => true,
+    sessionStorage:{getItem:k => session.get(k), setItem:(k,v) => session.set(k,v)},
     addEventListener: (name, fn) => { listeners[name] = fn; }, prompt: () => "Damian"},
   fetch: async (path, options) => {
     requests.push({path, options});
     if (path === "/api/state" && pollFailure) throw new Error("controlled connection loss");
     let data = state;
     let ok = true;
+    if (path === "/api/history") data = [];
     assert.equal(options.headers["X-Waveform-Token"], "test-token");
     if (path === "/api/workspace") {
       if (options.method === "POST") {
@@ -245,7 +248,20 @@ async function main() {
       assert.equal($("entries").querySelectorAll("input").length, 2);
       await $("browse-close").fire("click");
     }
+  } else if (scenario === "drop-first") {
+    let prevented = false;
+    context.window.confirm = () => {throw Error("unexpected browser dialog");};
+    await listeners.drop({preventDefault(){prevented=true;},dataTransfer:{types:["Files"],
+      files:[{name:"voice.wav",size:720000000,lastModified:456,toJSON(){throw Error("no upload");}}]}});
+    assert.equal(prevented, true);
+    assert.equal(requests.filter(r=>r.path==="/api/pick-folder").length, 1);
+    assert.equal($("rows").children.length, 1);
+    assert.equal(ws.editor.draft[0].audio, pickedAudio);
+    assert.ok(requests.every(r => !r.options.body || r.options.body.length < 1024));
   } else if (scenario === "staged") {
+    $("preview").checked = true;
+    await $("preview").fire("change");
+    assert.match($("formats").textContent, /MP4/);
     await $("defaults").querySelectorAll("button").find(b => b.className === "brand-1").fire("click");
     await $("save-profile").fire("click");
     picked = [pickedAudio, pickedAudio];
@@ -260,7 +276,7 @@ async function main() {
     assert.equal(ws.editor.queued.length, 2);
     assert.equal(ws.editor.draft.length, 0);
     assert.match($("duplicates").textContent, /1$/);
-    assert.match($("storage").textContent, /80.0 GiB/);
+    assert.match($("storage").textContent, /85.9 GB/);
     timers.length = 0;
     vm.runInNewContext(fs.readFileSync(process.argv[2], "utf8"), context);
     await flush();
@@ -282,13 +298,20 @@ async function main() {
     assert.equal($("rows").children.length, 1);
     await $("clear").fire("click");
     await $("edit-tab").fire("click");
+    timers.length = 0;
+    vm.runInNewContext(fs.readFileSync(process.argv[2], "utf8"), context);
+    await flush();
+    assert.equal($("render-form").hidden, false);
+    assert.equal($("preview").checked, true);
     await $("add-files").fire("click");
     assert.equal($("rows").children.length, 2);
     await listeners.drop({preventDefault(){}, dataTransfer:{types:["Files"],
-      files:[{name:"voice.wav",size:123,lastModified:456,private:"unused"}]}});
+      files:[{name:"voice.wav",size:700000000,lastModified:456,
+        get stream(){throw Error("no media reads");},private:"unused"}]}});
     assert.equal($("rows").children.length, 3);
     assert.deepEqual(JSON.parse(requests.find(r=>r.path==="/api/drop-match").options.body).files,
-      [{name:"voice.wav",size:123,modified:456}]);
+      [{name:"voice.wav",size:700000000,modified:456}]);
+    assert.ok(requests.find(r=>r.path==="/api/drop-match").options.body.length < 512);
   } else { throw new Error("unknown scenario: " + scenario); }
   console.log("PASSED " + scenario);
 }

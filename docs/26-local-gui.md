@@ -35,10 +35,11 @@ installation or tool acquisition happens at launch or when a render starts.
    Add further groups or move the table back to the draft to edit it.
 5. Select a new destination. The Windows folder picker can create a parent.
    Waveform creates a fresh child for this run. Check the estimate and adjust
-   free space for editing (minimum 10 GiB). Enable a silent, dark MP4 if needed.
+   free space for editing (minimum 11 GB). Enable a silent, dark MP4 if needed.
 6. Select **Start queue**. The second tab shows progress and the last results.
    Use **Show in folder** on Windows for a verified MOV. Many players mishandle
-   alpha. Use Resolve Studio for editing and VLC for a quick look. MP4 is opaque.
+   alpha. I recommend Resolve Studio for editing and VLC for a quick look.
+   MP4 is opaque. Look in the batch's `output` folder for all three files.
 7. Wait for **Saved locally** before refreshing. After a server restart, open
    the newly printed URL. Copy the last batch to the draft for an explicit rerun.
 
@@ -60,13 +61,29 @@ installation or tool acquisition happens at launch or when a render starts.
    Możesz dodać następną grupę lub wybrać **Edytuj kolejkę**.
 5. **Wybierz folder** pozwala utworzyć folder nadrzędny w Windows. W jego
    obrębie program tworzy osobny folder wyników. Sprawdź szacunek i ustaw
-   rezerwę na montaż (co najmniej 10 GiB). Opcjonalnie zaznacz podgląd MP4.
+   rezerwę na montaż (co najmniej 11 GB). Opcjonalnie zaznacz podgląd MP4.
 6. **Start kolejki** otwiera drugą kartę z postępem. **Pokaż w folderze**
    wskazuje gotowy MOV w Eksploratorze. Wiele odtwarzaczy błędnie wyświetla
-   przezroczystość. Do montażu użyj Resolve Studio, do podglądu VLC lub
-   nieprzezroczystego, niemego MP4 na ciemnym tle.
+   przezroczystość. Do montażu polecam Resolve Studio, do podglądu VLC lub
+   nieprzezroczysty, niemy MP4 na ciemnym tle. Wszystkie trzy pliki są
+   w folderze `output` danej kolejki.
 7. Zaczekaj na **Zapisano lokalnie** przed odświeżeniem. Po restarcie serwera
    otwórz nowy adres z terminala. Możesz skopiować ostatnią kolejkę do szkicu.
+
+### EwP Brand · English / Polski
+
+I include my EwP Brand palette as a reference for creating your own styles.
+The colors can be used in rendered waves. I reserve the EwP identity, logos,
+icons and original graphics, including the moving gear shared with EwP
+Transcripts. I do not license them as open source or permit modification
+or use in other projects. See [License §17.1](../LICENSE).
+
+Paletę EwP Brand, której używam w EwP, dodaję jako punkt odniesienia do
+tworzenia własnych stylów. Kolorów możesz używać w renderowanych falach.
+Zastrzegam prawa do identyfikacji wizualnej EwP, logotypów, ikon i autorskich
+grafik, w tym zębatki wspólnej z EwP Transcripts. Nie udostępniam ich na
+licencji open source. Nie zezwalam na ich modyfikowanie ani używanie
+w innych projektach. Szczegóły znajdziesz w [licencji w punkcie 17.1](../LICENSE).
 
 ### Queue contract
 
@@ -101,19 +118,32 @@ the service intentionally has no arbitrary-file download endpoint. A failed
 entry displays a short actionable error and the relevant local log path when
 available, not the child-process traceback. Full child stdout/stderr and the
 production failure details remain in the retained per-entry logs.
-Multi-entry output roots contain independent numbered trees `tracks/01/output`,
-`tracks/02/output`, … and `logs/01`, `logs/02`, … . A one-entry production run
-uses `output` and `logs` directly. Published siblings are never retried or rewritten.
+Browser submissions with a saved revision publish to one `output` per batch,
+including one-item runs. Each file starts with the dispatch number, then
+the source stem, preset and render identity. MOV and MP4 share a stem and
+the result adds `_results.json`. The JSON references the final MOV path.
+Numbered `tracks` and `logs` hold the isolated workdirs and diagnostics.
+Child command records describe staging. The final per-job `publication.json`
+identifies the delivered files. Exclusive hard links on the same volume
+avoid copying media. Staging media names are released after readback.
+Use a local volume with hard-link support such as NTFS. Prior outputs and
+the CLI and unversioned API layouts stay unchanged.
 
 ### Local state, space and preview
 
 - The browser saves editor settings, named color/style choices, drafts, the
-  accepted table and the latest queue snapshot to `state/Waveform queue.json`
+  accepted table, latest queue and earlier batches to `state/Waveform queue.json`
   in the selected data root (standalone default under `~/.ewp-waveform`).
   This private file contains local paths and diagnostics. Keep it out of Git.
   Recovery writes use a same-directory replacement. Malformed files are
   preserved. Use one server for a given data directory. Stale tab revisions
   are rejected. No media or authentication token is serialized.
+  Authenticated `GET /api/history` reads previous batches on demand. A new
+  run archives its predecessor. Earlier versions' overwritten snapshots
+  cannot be recovered automatically. The browser remembers the current
+  tab during refresh. It retains only the tab name in session storage.
+  The loopback port can stay fixed. A fresh URL fragment authorizes each
+  new server process. Keep that value private and out of shared terminal logs.
 - Authenticated GET/POST `/api/workspace` reads or saves editor data. A browser
   start includes its revision and the matching accepted table. Repeated effective
   jobs keep their first position. The result lists skipped one-based indices.
@@ -121,9 +151,11 @@ uses `output` and `logs` directly. Published siblings are never retried or rewri
   under a selected folder. These are selection hints, not proof of identity.
   Confirm the actual path before accepting. If metadata differs, use Add files.
   `/api/pick-folder` takes an empty JSON object. Disconnects release the dialog.
-  `/api/reveal` takes a zero-based result index and the current output root.
+  `/api/reveal` takes a zero-based result index and a recorded batch root.
   It can only select a successful MOV in that job's own output tree.
-- `/api/storage` estimates WAV costs from the existing spike rate scaled by
+- The UI displays decimal GB. The internal reserve remains in GiB. I round
+  saved reserves up to the nearest whole GB so the protected space never falls.
+  `/api/storage` estimates WAV costs from the existing spike rate scaled by
   canvas and fps. The browser repeats admission at start. The model sums
   unique estimated outputs, adds the largest temporary copy plus 1 GiB and
   the chosen reserve. MP4 adds a planning allowance of 25%. A known-duration
@@ -137,7 +169,7 @@ uses `output` and `logs` directly. Published siblings are never retried or rewri
   Failed batches show terminal counts. Timing history and ETA remain deferred.
 - Optional MP4 copies are silent H.264 on #081018, encoded from verified
   transparent MOVs, probed for stream format, frames, dimensions and duration,
-  then published in a separate `previews` directory. They require libx264
+  then published alongside each master. They require libx264
   and filesystem hard links. The canonical result still describes the MOV.
 
 ## Technical decisions
@@ -170,8 +202,8 @@ uses `output` and `logs` directly. Published siblings are never retried or rewri
 - Reference interaction is EwP Transcripts at
   `fb7b9a5e311ba5c47c9ed536f00aa3fa9374c899`: file-oriented selection, an active-job
   panel and explicit status/error presentation. Waveform has its own code,
-  assets, preset controls and output contract; it does not reuse transcription
-  functionality, product assets or the reference's Windows shell.
+  preset controls and output contract. The original gear is shared with
+  Transcripts. The transcription engine and Windows shell are separate.
 
 ## Local service security and lifecycle
 

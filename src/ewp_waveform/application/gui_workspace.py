@@ -31,7 +31,7 @@ class Editor(BaseModel):
     defaults: Choice | None = None
     profiles: dict[Annotated[str, Field(min_length=1, max_length=80)], Choice] = {}
     output: str = ""
-    reserve: int = Field(default=10, ge=10, le=1000000)
+    reserve: float = Field(default=10.0, ge=10, le=1000000)
     preview: bool = False
     idle_percent: int = Field(default=0, ge=0, le=15)
     draft: list[Selection] = []
@@ -49,11 +49,20 @@ class GUIJob(Selection):
     log_path: str = ""
 
 
+class PastBatch(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    output_root: str
+    jobs: list[GUIJob]
+    duplicates: list[int]
+    error: str
+
+
 class Workspace(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     version: Literal[1] = 1
     revision: int = Field(default=0, ge=0)
     editor: Editor = Field(default_factory=Editor)
+    history: list[PastBatch] = []
     output_root: str = ""
     jobs: list[GUIJob] = []
     duplicates: list[int] = []

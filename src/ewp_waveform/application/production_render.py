@@ -582,7 +582,10 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
                     args.timeout_seconds, helper="preview-probe")
             if (check / "stderr.txt").stat().st_size:
                 raise StorageObservationError("preview decode diagnostics")
-            viewing.validate((check / "stdout.txt").read_bytes())
+            try:
+                viewing.validate((check / "stdout.txt").read_bytes())
+            except (ValueError, KeyError, TypeError, ArithmeticError) as exc:
+                raise StorageObservationError(f"MP4 validation failed: {exc}") from exc
             verify(summary["output"])
             destination.parent.mkdir(exist_ok=False)
             no_link_components(destination)
@@ -594,10 +597,20 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
             raise ValueError("source modification time changed")
         for item in tools.values():
             verify(item)
+        if getattr(args, "gui_flat", False):
+            from ewp_waveform.application.gui_publication import deliver_job
+
+            monitor()  # Count staged media before transferring it to the shared folder.
+            try:
+                deliver_job(media, args.output_root / "output", summary)
+            except Exception as exc:
+                raise StorageObservationError(f"batch publication failed: {exc}") from exc
         save(evidence / "publication.json", {**summary, "source_unchanged": True})
         save(evidence / "final-storage.json", monitor())
         monitor()  # Include final evidence serialization in admission.
         print(f"SUCCEEDED: {summary['output']['path']}\nResult: {summary['result_json']}")
+        if "preview" in summary:
+            print(f"MP4: {summary['preview']['path']}", flush=True)
     except (OSError, ValueError, RuntimeError) as exc:
         if failure_root is not None:
             try:
@@ -707,6 +720,7 @@ def run_queue(
     identifier = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:12]
     output_root = args.output_root or Path.home() / "Videos/ewp-waveform" / identifier
     evidence_root = args.evidence_root or output_root / "logs"
+    separate = count > 1 or getattr(args, "gui_flat", False)
     try:
         if args.performance and any(job.preset is None for job in jobs):
             raise ValueError("--performance requires --job; --audio keeps its saved CPU/LUT policy")
@@ -725,17 +739,19 @@ def run_queue(
         if output_root.is_relative_to(evidence_root):
             raise ValueError("output root must not be inside evidence root")
         tracks = output_root / "tracks"
-        if count > 1:
+        if separate:
             if evidence_root.is_relative_to(tracks):
                 raise ValueError("evidence root must be outside the batch tracks directory")
             outside_git([output_root, evidence_root])
             output_root.mkdir(parents=True, exist_ok=False)
             evidence_root.mkdir(parents=True, exist_ok=False)
+            if getattr(args, "gui_flat", False):
+                (output_root / "output").mkdir()
     except (OSError, ValueError, RuntimeError) as exc:
         print(f"REFUSED/FAILED: {exc}", file=sys.stderr)
         for index in range(1, count + 1):
             media, evidence = output_root, evidence_root
-            if count > 1:
+            if separate:
                 media = output_root / "tracks" / f"{index:02d}"
                 evidence = evidence_root / f"{index:02d}"
             # Admission has not spawned a child. Unlike a global run failure,
@@ -761,7 +777,7 @@ def run_queue(
                 _config_reference(args.performance) if args.performance else None
             )
             media, evidence = output_root, evidence_root
-            if count > 1:
+            if separate:
                 slot = f"{index:02d}"
                 media, evidence = tracks / slot, evidence_root / slot
                 print(
@@ -793,7 +809,7 @@ def run_queue(
     finally:
         for index in range(attempted + 1, count + 1):
             media, evidence = output_root, evidence_root
-            if count > 1:
+            if separate:
                 media, evidence = tracks / f"{index:02d}", evidence_root / f"{index:02d}"
             _notify(
                 observer,

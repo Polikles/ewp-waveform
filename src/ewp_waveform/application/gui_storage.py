@@ -20,7 +20,7 @@ class StoragePlan:
     free: float
     output: float
     scratch: float
-    reserve: int
+    reserve: float
     unknown: int
     limits: list[float]
 
@@ -42,7 +42,7 @@ def _seconds(path: Path) -> float:
 
 
 def plan_batch(
-    root: Path, jobs: list[Selection], presets: dict[str, VisualPreset], reserve: int,
+    root: Path, jobs: list[Selection], presets: dict[str, VisualPreset], reserve: float,
     *, preview: bool = False,
 ) -> StoragePlan:
     no_link_components(root)

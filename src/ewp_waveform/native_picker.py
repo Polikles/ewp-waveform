@@ -12,6 +12,60 @@ from pathlib import Path
 
 from ewp_waveform.config.filenames import validate_windows_path
 
+_FOCUS_SELECTION = r"""
+$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class WaveformExplorer {
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hwnd, int mode);
+}
+'@
+$shell = New-Object -ComObject Shell.Application
+$file = $env:EWP_SELECTED_MOV
+for ($attempt = 0; $attempt -lt 18; $attempt++) {
+    foreach ($window in $shell.Windows()) {
+        try {
+            if ([IO.Path]::GetFileName($window.FullName) -ne 'explorer.exe') { continue }
+            if ($window.Document.Folder.Self.Path -ne [IO.Path]::GetDirectoryName($file)) {
+                continue
+            }
+            $item = $window.Document.Folder.ParseName([IO.Path]::GetFileName($file))
+            if ($null -eq $item -or $item.Path -ne $file) { continue }
+            $window.Document.SelectItem($item, 29)
+            $hwnd = [IntPtr]$window.HWND
+            if ([WaveformExplorer]::IsIconic($hwnd)) {
+                [void][WaveformExplorer]::ShowWindow($hwnd, 9)
+            }
+            if ([WaveformExplorer]::SetForegroundWindow($hwnd)) { exit 0 }
+            exit 1
+        } catch { continue }
+    }
+    Start-Sleep -Milliseconds 100
+}
+exit 1
+"""
+
+
+def reveal_file(mov: Path) -> bool:
+    """Request foreground activation only for Explorer showing this verified file."""
+    root = Path(os.environ["SYSTEMROOT"])
+    subprocess.Popen([str(root / "explorer.exe"), "/select,", str(mov)])
+    executable = root / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    try:
+        result = subprocess.run(
+            [str(executable), "-NoProfile", "-NonInteractive", "-STA", "-Command",
+             _FOCUS_SELECTION],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            env={**os.environ, "EWP_SELECTED_MOV": str(mov)},
+            timeout=6, creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0
+
 # Static script. No user-supplied path, title or PowerShell source is interpolated.
 _DIALOG = r"""
 $ErrorActionPreference = 'Stop'

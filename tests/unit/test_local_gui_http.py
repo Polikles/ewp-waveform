@@ -66,6 +66,7 @@ def test_loopback_token_no_cors_and_snapshot(server: gui.LocalGUIServer) -> None
 
 @pytest.mark.parametrize("path", ["/api/state", "/api/presets", "/api/browse", "/api/start",
                                   "/api/workspace", "/api/reveal", "/api/pick-folder",
+                                  "/api/history",
                                   "/api/drop-match", "/api/storage"])
 @pytest.mark.parametrize("token", [None, "wrong"])
 def test_unauthenticated_api_forbidden(
@@ -116,14 +117,16 @@ def test_exact_static_whitelist(
     server: gui.LocalGUIServer, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Backend asset dispatch is tested independently of the frontend author's files.
-    for name in ("index.html", "app.js", "style.css"):
+    for name in ("index.html", "app.js", "style.css", "gear.svg"):
         (tmp_path / name).write_text(f"controlled {name}")
     (tmp_path / "private.txt").write_text("must not be served")
     monkeypatch.setattr(gui, "WEB_ROOT", tmp_path)
-    for path in ("/", "/index.html", "/app.js", "/style.css"):
+    for path in ("/", "/index.html", "/app.js", "/style.css", "/gear.svg"):
         status, headers, body = request(server, path, auth=False)
         assert status == 200 and body.startswith(b"controlled")
         assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
+    assert request(server, "/api/history", auth=False)[0] == 403
+    assert request(server, "/api/history")[2] == b"[]"
     for path in ("/private.txt", "/../private.txt", "/%2e%2e/private.txt", "/assets/app.js"):
         assert request(server, path)[0] == 404
 
@@ -271,6 +274,16 @@ def test_mutation_body_contract(
     server: gui.LocalGUIServer, body: bytes, headers: dict[str, str], expected: int
 ) -> None:
     assert request(server, "/api/start", method="POST", body=body, headers=headers)[0] == expected
+    assert not server.controller.snapshot()["busy"]
+
+
+def test_header_refusal_while_client_still_writing(server: gui.LocalGUIServer) -> None:
+    for _ in range(24):
+        status, _, body = request(
+            server, "/api/start", method="POST", body=b"{}",
+            headers={"Content-Type": "application/json", "Transfer-Encoding": "chunked"},
+        )
+        assert status == 400 and "Transfer-Encoding" in json.loads(body)["error"]
     assert not server.controller.snapshot()["busy"]
 
 

@@ -337,6 +337,35 @@ the Software.
 You may not imply sponsorship, endorsement, certification, or official status
 without separate permission.
 
+### 17.1. EwP Brand and original graphics
+
+EwP Brand is the palette I use for EwP. I include it as a reference for
+creating your own waveform styles. You may select these colors for your
+styles and generated outputs. Section 14 continues to apply to those outputs.
+
+I reserve all rights in the original EwP branding, icons, logos and other
+graphic assets, including the animated gear in `src/ewp_waveform/web/gear.svg`.
+These assets are excluded from the software modification grant and are
+not licensed as open source. You may display and reproduce them unchanged
+as part of EwP Waveform as permitted by this License. I do not grant
+permission to modify them or use them in other projects. This provision
+does not change any third-party license or notice.
+
+**PL — EwP Brand i autorskie materiały graficzne**
+
+EwP Brand to paleta kolorów, których używam w EwP. Udostępniam ją jako
+punkt odniesienia do tworzenia własnych stylów fal. Możesz wybierać te
+kolory we własnych stylach i generowanych plikach. Do tych wyników nadal
+stosuje się punkt 14.
+
+Zastrzegam wszelkie prawa do autorskich elementów identyfikacji wizualnej
+EwP, ikon, logotypów i pozostałych grafik, w tym animowanej zębatki.
+Wyłączam te elementy z uprawnienia do modyfikacji oprogramowania.
+Nie udostępniam ich na licencji open source. Możesz je wyświetlać i kopiować
+bez zmian jako część EwP Waveform w zakresie dozwolonym niniejszą licencją.
+Nie zezwalam na ich modyfikowanie ani używanie w innych projektach.
+Postanowienie to nie zmienia licencji ani informacji o prawach osób trzecich.
+
 ## 18. Termination and Cure
 
 Your rights under this License terminate automatically if You materially violate

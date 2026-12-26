@@ -10,8 +10,35 @@ from types import SimpleNamespace
 import pytest
 
 from ewp_waveform.application.frame_progress import read_percent, write_frames
+from ewp_waveform.application.gui_publication import deliver_job
 from ewp_waveform.application.local_gui import BusyError, LocalGUIController, match_drop
+from ewp_waveform.application.portable_experiments_state import identity
 from tests.unit.test_local_gui_output import data_root
+
+
+@pytest.mark.parametrize("suffix", [".mov", ".mp4", "_results.json"])
+def test_batch_delivery_never_overwrites_or_consumes_on_collision(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, suffix: str,
+) -> None:
+    media = tmp_path / "tracks/01"
+    output = tmp_path / "output"
+    output.mkdir()
+    existing = output / ("01 - recording" + suffix)
+    existing.write_bytes(b"hold")
+    master = media / "output/episode/recording.mov"
+    preview = media / "previews/recording.mp4"
+    result = master.with_name("recording_results.json")
+    for path in (master, preview):
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"new")
+    result.write_text(json.dumps({"outputs": [{"path": str(master)}]}))
+    summary = {"output": identity(master), "preview": identity(preview), "result_json": str(result)}
+    monkeypatch.setattr("ewp_waveform.application.gui_publication.result_payload_errors",
+                        lambda _: [])
+    with pytest.raises(FileExistsError):
+        deliver_job(media, output, summary)
+    assert existing.read_bytes() == b"hold" and list(output.iterdir()) == [existing]
+    assert master.read_bytes() == preview.read_bytes() == b"new"
 
 
 def test_recover_editor_and_terminal_results(tmp_path: Path) -> None:
@@ -43,6 +70,24 @@ def test_recover_editor_and_terminal_results(tmp_path: Path) -> None:
     assert restored["queued"] == [] and restored["draft"] == [second]
     assert restored["lang"] == "en" and restored["profiles"] == editor["profiles"]
     assert restored["output"] == ""
+
+
+def test_previous_queue_survives_another_batch_and_restart(tmp_path: Path) -> None:
+    root = data_root(tmp_path)
+    controller = LocalGUIController(data_root=root)
+    for label in ("first", "second"):
+        controller.start({"audio": [str(tmp_path / "missing.wav")],
+                          "output_root": str(tmp_path / label)})
+        controller.wait(10)
+    restored = LocalGUIController(data_root=root)
+    assert restored.snapshot()["output_root"] == str(tmp_path / "second")
+    previous, = restored.history()
+    assert previous["output_root"] == str(tmp_path / "first")
+    assert previous["jobs"][0]["state"] == "FAILED"
+    restored.save_editor({"revision": 2, "editor": {"reserve": 11e9 / 1024**3}})
+    assert restored.history() == [previous]
+    with pytest.raises(ValueError):
+        restored.published_mov(0, previous["output_root"])
 
 
 def test_interrupted_jobs_never_restart(tmp_path: Path) -> None:

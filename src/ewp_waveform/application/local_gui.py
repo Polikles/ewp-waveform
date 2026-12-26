@@ -20,7 +20,7 @@ from uuid import uuid4
 from ewp_waveform.application import production_render as production
 from ewp_waveform.application.frame_progress import read_percent
 from ewp_waveform.application.gui_storage import StoragePlan, plan_batch
-from ewp_waveform.application.gui_workspace import Editor, GUIJob, Selection, Workspace
+from ewp_waveform.application.gui_workspace import Editor, GUIJob, PastBatch, Selection, Workspace
 from ewp_waveform.application.portable_experiments_state import outside_git
 from ewp_waveform.config.filenames import (
     collision_key,
@@ -205,6 +205,10 @@ class LocalGUIController:
                 "persistent": self._checkpoint is not None,
             }
 
+    def history(self) -> list[dict[str, Any]]:
+        with self._lock:
+            return [batch.model_dump() for batch in self._saved.history]
+
     def _check_revision(self, revision: object) -> None:
         if type(revision) is not int or revision != self._saved.revision:
             raise BusyError("Queue changed in another tab. Reload before editing.")
@@ -272,7 +276,7 @@ class LocalGUIController:
             for index, row in enumerate(jobs, 1):
                 if row["state"] == "RUNNING":
                     media = Path(self._output_root)
-                    if len(jobs) > 1:
+                    if len(jobs) > 1 or self._plan is not None:
                         media = media / "tracks" / f"{index:02d}"
                     row["percent"] = read_percent(media)
             return {
@@ -284,18 +288,21 @@ class LocalGUIController:
             }
 
     def published_mov(self, index: object, output_root: object) -> Path:
-        """Only reveal a verified job in this specific queue, never a supplied path."""
+        """Only reveal a verified job in the selected queue, never a supplied path."""
         with self._lock:
-            if type(index) is not int or not 0 <= index < len(self._jobs):
+            batch = next((b for b in (self._saved, *self._saved.history)
+                          if b.output_root == output_root), None)
+            if batch is None or type(index) is not int or not 0 <= index < len(batch.jobs):
                 raise ValueError("invalid result index")
-            job = self._jobs[index]
-            if output_root != self._output_root or job.state != "SUCCEEDED":
+            job = batch.jobs[index]
+            if job.state != "SUCCEEDED":
                 raise ValueError("result unavailable")
             owned = _absolute(output_root, "output_root")
-            if len(self._jobs) > 1:
-                owned = owned / "tracks" / f"{index + 1:02d}"
+            legacy = owned / "tracks" / f"{index + 1:02d}" if len(batch.jobs) > 1 else owned
             mov = _absolute(job.mov, "mov")
-            if not mov.is_relative_to(owned / "output") or mov.suffix.lower() != ".mov":
+            if mov.suffix.lower() != ".mov" or not (
+                mov.parent == owned / "output" or mov.is_relative_to(legacy / "output")
+            ):
                 raise ValueError("unexpected publication path")
             _no_symlink_components(mov)
             if not mov.is_file():
@@ -375,13 +382,19 @@ class LocalGUIController:
                 plan = self._plan_editor()
                 if plan.free < plan.required:
                     raise ValueError(
-                        f"Insufficient space: {plan.required:.1f} GiB needed including reserve, "
-                        f"{plan.free:.1f} GiB free"
+                        f"Insufficient space: {plan.required * 1024**3 / 1e9:.1f} GB needed "
+                        f"including reserve, {plan.free * 1024**3 / 1e9:.1f} GB free"
                     )
                 editor = editor.model_copy(update={"queued": [], "output": ""})
+            history = self._saved.history.copy()
+            if self._jobs:
+                history.insert(0, PastBatch(
+                    output_root=self._output_root, jobs=self._jobs,
+                    duplicates=self._saved.duplicates, error=self._error,
+                ))
             checkpoint = Workspace(
                 revision=self._saved.revision + 1, editor=editor, jobs=list(unique.values()),
-                output_root=str(root), duplicates=duplicates,
+                output_root=str(root), duplicates=duplicates, history=history,
             )
             checkpoint.write(self._checkpoint)
             self._saved = checkpoint
@@ -426,6 +439,10 @@ class LocalGUIController:
         """Present a short remedy, not child stderr or a traceback, in snapshots."""
         if event.state == "NOT_ATTEMPTED":
             message = "Not attempted; resolve the queue failure before starting another queue."
+        elif event.error.startswith(("unverified preview", "preview ", "MP4 ")):
+            message = "MP4 preview failed. Inspect diagnostics before restarting the server."
+        elif event.error.startswith("batch publication failed"):
+            message = "Could not publish batch files. Check the output folder and diagnostics."
         elif event.queue_blocked:
             message = "Render stopped; inspect diagnostics before restarting the server."
         elif event.error.startswith("input unavailable:"):
@@ -467,7 +484,7 @@ class LocalGUIController:
         with self._lock:
             job = self._jobs[event.index - 1]
             evidence = Path(self._output_root) / "logs"
-            if len(self._jobs) > 1:
+            if len(self._jobs) > 1 or self._plan is not None:
                 evidence /= f"{event.index:02d}"
             if event.evidence != evidence:
                 raise ValueError("production diagnostics outside owned log directory")
@@ -484,7 +501,8 @@ class LocalGUIController:
                     or summary.get("source_unchanged") is not True
                 ):
                     raise ValueError("production publication did not pass final checks")
-                output = (event.media / "output").resolve()
+                base = Path(self._output_root) if self._plan is not None else event.media
+                output = (base / "output").resolve()
                 mov = Path(summary["output"]["path"])
                 result = Path(summary["result_json"])
                 for artifact in (mov, result):
@@ -495,7 +513,7 @@ class LocalGUIController:
                 job.mov, job.result_json = str(mov), str(result)
                 if "preview" in summary:
                     preview = Path(summary["preview"]["path"])
-                    expected = event.media / "previews" / mov.with_suffix(".mp4").name
+                    expected = mov.with_suffix(".mp4")
                     _no_symlink_components(preview)
                     if preview != expected or not preview.is_file():
                         raise ValueError("unexpected viewing copy")
@@ -530,6 +548,7 @@ class LocalGUIController:
             args = production.parser(embedded=True).parse_args(argv)
             args.gui_frames = True
             if self._plan is not None:
+                args.gui_flat = True
                 args.gui_preview = self._saved.editor.preview
                 args.gui_idle_percent = self._saved.editor.idle_percent
                 args.reserve_gib = self._plan.reserve

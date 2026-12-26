@@ -7,6 +7,12 @@
   const queued = [];
   const brand = ["#F5F7FA", "#00AEEF", "#F2C55B", "#BF734D", "#8CFFB3", "#64D8D0"];
   const profiles = new Map();
+  const gbPerGiB = 1024 ** 3 / 1e9;
+  const viewKey = "ewp.waveform.tab";
+  let history = [];
+  function displayFormats() {
+    $("formats").textContent = "CPU · ProRes 4444 · MOV + JSON" + ($("preview").checked ? " + MP4" : "");
+  }
   let revision = 0, ready = false, saved = "", saving, tab = "edit", persistent = false;
   let planning = 0, currentProfile = "";
   const defaults = {};
@@ -19,7 +25,7 @@
   const directoryOf = path => path.slice(0, -fileName(path).length).replace(/([^:])[/\\]$/, "$1");
   function editor() {
     return {defaults, draft, queued, profiles: Object.fromEntries(profiles), lang: $("lang").value,
-      output: $("output-root").value, reserve: Number($("reserve").value || 10), preview: !!$("preview").checked,
+      output: $("output-root").value, reserve: Number($("reserve").value) / gbPerGiB, preview: !!$("preview").checked,
       idle_percent: Number($("idle-percent").value || 0)};
   }
   async function flush() {
@@ -30,7 +36,7 @@
         const next = JSON.stringify(editor());
         if (next === saved) break;
         const data = JSON.parse(next);
-        if (!Number.isInteger(data.reserve) || data.reserve < 10 || data.reserve > 1000000 ||
+        if (!Number.isInteger(Number($("reserve").value)) || data.reserve < 10 || data.reserve > 1000000 ||
             [defaults,...draft,...queued].some(row => !hex.test(colorOf(row)))) {
           throw new Error(t("Popraw kolor lub rezerwę miejsca.", "Check the color or disk reserve."));
         }
@@ -64,12 +70,12 @@
     try {
       const data = await api("/api/storage", {revision});
       if (request !== planning) return;
-      const gb = n => n > 0 && n < 0.1 ? "<0.1 GiB" : n.toFixed(1) + " GiB";
+      const gb = n => n > 0 && n * gbPerGiB < 0.1 ? "<0.1 GB" : (n * gbPerGiB).toFixed(1) + " GB";
       $("storage").className = data.required > data.free ? "error" : "hint";
       $("storage").textContent = t("Szacunek wyników ", "Estimated outputs ") + gb(data.output) +
         t(" · robocze ", " · working space ") + gb(data.scratch) + t(" · rezerwa ", " · reserve ") + gb(data.reserve) +
         t(" · wolne ", " · free ") + gb(data.free) +
-        (data.unknown ? t(" · nieznany czas, po 8 GiB na plik: ", " · unknown duration, 8 GiB per file: ") + data.unknown : "") +
+        (data.unknown ? t(" · nieznany czas, po 8,6 GB na plik: ", " · unknown duration, 8.6 GB per file: ") + data.unknown : "") +
         (data.required > data.free ? t(" · Za mało miejsca", " · Insufficient space") : "");
     } catch (error) {
       if (request === planning) $("storage").textContent = error.message;
@@ -77,6 +83,7 @@
   }
   function switchTab(value) {
     tab = value;
+    try { window.sessionStorage.setItem(viewKey, tab); } catch { /* Storage may be disabled. */ }
     $("edit-tab").setAttribute("aria-pressed", String(tab === "edit"));
     $("run-tab").setAttribute("aria-pressed", String(tab === "run"));
     $("render-form").hidden = tab !== "edit";
@@ -148,7 +155,10 @@
       if (request !== suggestionRequest) return;
       $("suggest-output").hidden = !data.output_parent;
       if (data.output_root && $("output-root").value === previous) {
-        $("output-root").value = suggestedRoot = data.output_root;
+        const prior = !force && state.output_root && directoryOf(state.output_root);
+        $("output-root").value = suggestedRoot = prior
+          ? prior.replace(/[/\\]$/, "") + (prior.includes("\\") ? "\\" : "/") + fileName(data.output_root)
+          : data.output_root;
         showDestination();
         await changed(true);
       }
@@ -326,7 +336,7 @@
   $("suggest-output").addEventListener("click", () => suggestOutput(true));
   $("output-root").addEventListener("input", () => { showDestination(); changed(true); });
   $("reserve").addEventListener("input", () => changed(true));
-  $("preview").addEventListener("change", () => changed(true));
+  $("preview").addEventListener("change", () => { displayFormats(); return changed(true); });
   $("idle-percent").addEventListener("input", () => changed());
 
   function markDuplicates() {
@@ -508,16 +518,16 @@
       let folder = audioDirectory;
       const match = () => api("/api/drop-match", {directory:folder, files});
       let found = folder ? await match().catch(() => null) : null;
+      let chosen = false;
       if (!found && catalog.native_picker) {
-        if (!window.confirm(t("Przeglądarka ukrywa ścieżki. Wskaż folder upuszczonych nagrań w Windows.",
-          "The browser hides paths. Select the folder containing the dropped recordings in Windows."))) return;
         const {paths} = await api("/api/pick-folder", {});
         if (!paths.length) return;
         folder = paths[0];
         found = await match();
+        chosen = true;
       }
       if (!found) throw new Error();
-      if (window.confirm(t("Potwierdź folder i liczbę nagrań", "Confirm folder and recording count") +
+      if (chosen || window.confirm(t("Potwierdź folder i liczbę nagrań", "Confirm folder and recording count") +
           "\n" + folder + "\n" + found.paths.length + " · " + files[0].name)) await appendFiles(found.paths);
     } catch {
       showError("error", t("Nie udało się potwierdzić ścieżek. Wybierz nagrania przez „Dodaj pliki”.",
@@ -568,8 +578,49 @@
     $("output-root").focus();
   });
 
+  function addReveal(card, job, index, root) {
+    if (!catalog.native_picker || job.state !== "SUCCEEDED" || !job.mov) return;
+    const note = add(card, "small", "", "hint");
+    const reveal = action(card, t("Pokaż w folderze", "Show in folder"),
+      t("Pokaż w folderze", "Show in folder") + " · " + fileName(job.mov), async () => {
+        reveal.disabled = true;
+        note.textContent = t("Otwieram folder…", "Opening folder…");
+        try {
+          const result = await api("/api/reveal", {index, output_root:root});
+          note.textContent = result.foreground === false
+            ? t("Sprawdź okno Eksploratora na pasku zadań.", "Check Explorer on the taskbar.") : "";
+        } catch (error) { note.textContent = error.message; }
+        finally { reveal.disabled = false; }
+      });
+  }
+  function drawHistory() {
+    $("past").hidden = !history.length;
+    $("history").replaceChildren();
+    for (const batch of history) {
+      const detail = add($("history"), "details");
+      add(detail, "summary", fileName(batch.output_root) + " · " + batch.jobs.length);
+      add(detail, "code", batch.output_root, "path");
+      if (batch.error) add(detail, "p", batch.error, "error");
+      batch.jobs.forEach((job, i) => {
+        const card = add(detail, "article", "", "job");
+        add(card, "strong", fileName(job.audio) + " · " + job.state);
+        add(card, "p", presetName(job.preset) + " · " + colorOf(job), "hint");
+        for (const path of [job.audio, job.mov, job.preview, job.result_json, job.log_path])
+          if (path) add(card, "code", path, "path");
+        if (job.error) add(card, "p", job.error, "error");
+        addReveal(card, job, i, batch.output_root);
+      });
+    }
+  }
+  async function loadHistory() {
+    try {
+      history = await api("/api/history");
+      drawHistory();
+    } catch (error) { showError("error", error.message); }
+  }
   function render(next) {
     const finished = state.busy && !next.busy;
+    if (next.output_root && state.output_root !== next.output_root) loadHistory();
     if (next.busy && !state.busy) switchTab("run");
     state = next;
     controls();
@@ -611,13 +662,12 @@
       add(title, "span", labels[job.state], "state").dataset.state = job.state;
       add(card, "p", presetName(job.preset) + " · " + (job.color || catalog.colors[job.preset]), "hint");
       if (job.error) add(card, "p", job.error, "error");
-      if (job.preview) add(card, "code", "MP4 · " + job.preview, "path");
-      if (catalog.native_picker && job.state === "SUCCEEDED" && job.mov) {
-        action(card, t("Pokaż w folderze", "Show in folder"), t("Pokaż w folderze", "Show in folder") + " · " + fileName(job.mov), async () => {
-          try { await api("/api/reveal", {index:i, output_root: next.output_root}); }
-          catch (error) { showError("error", error.message); }
-        });
+      if (job.state === "SUCCEEDED") {
+        add(card, "strong", [job.mov && "MOV", job.result_json && "JSON", job.preview && "MP4"].filter(Boolean).join(" + "));
+        if (job.mov) add(card, "code", job.mov, "path");
+        if (job.preview) add(card, "code", job.preview, "path");
       }
+      addReveal(card, job, i, next.output_root);
       const details = add(card, "details");
       details.open = !!expanded[i];
       add(details, "summary", t("Ścieżki plików", "File paths"));
@@ -686,6 +736,7 @@
       drawRows();
       drawAccepted();
       drawProfiles();
+      drawHistory();
       lastJobs = "";
       render(state);
     }
@@ -707,14 +758,19 @@
       queued.push(...previous.queued);
       for (const [name, profile] of Object.entries(previous.profiles)) profiles.set(name, profile);
       $("lang").value = previous.lang;
-      $("reserve").value = String(previous.reserve || 10);
+      $("reserve").value = String(Math.ceil((previous.reserve || 10) * gbPerGiB));
       $("preview").checked = !!previous.preview;
+      displayFormats();
       $("idle-percent").value = String(previous.idle_percent || 0);
       $("output-root").value = previous.output || "";
       if (draft.length || queued.length) audioDirectory = directoryOf((draft[0] || queued[0]).audio);
       showDestination();
       state = await api("/api/state");
-      switchTab(state.busy || (state.jobs.length && !draft.length && !queued.length) ? "run" : "edit");
+      if (!audioDirectory && state.jobs.length) audioDirectory = directoryOf(state.jobs[0].audio);
+      let chosen;
+      try { chosen = window.sessionStorage.getItem(viewKey); } catch { /* Optional. */ }
+      switchTab(state.jobs.length && (chosen === "run" || (!chosen && (state.busy || (!draft.length && !queued.length)))) ? "run" : "edit");
+      await loadHistory();
       translate();
       saved = JSON.stringify(editor());
       ready = true;

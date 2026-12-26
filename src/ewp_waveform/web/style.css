@@ -100,9 +100,9 @@ td input[type=color] { width:29px; min-height:27px; padding:2px; margin-right:6p
 #profiles { flex:1; width:auto }
 #storage:empty,#duplicates:empty { display:none }
 #working { color:var(--accent); margin:0 0 16px; display:flex; align-items:center; gap:8px }
-#working::before { content:"⚙"; display:inline-block; font:24px/1 "Segoe UI Symbol",sans-serif; animation:turn 3s linear infinite }
-@keyframes turn { to { transform:rotate(360deg) } }
-@media (prefers-reduced-motion:reduce) { #working::before { animation:none } }
+#working::before { content:""; display:inline-block; width:30px; height:30px; flex:none; background:url(/gear.svg) center/contain no-repeat }
+#history details { margin:12px 0; overflow-wrap:anywhere }
+#history summary { cursor:pointer }
 #progress-box { display:flex; gap:12px; align-items:center; margin:8px 0; flex-wrap:wrap }
 progress { flex:1; min-width:130px; accent-color:var(--accent) }
 #drop-zone[data-over=true] { outline:3px dashed var(--accent); background:var(--tint) }

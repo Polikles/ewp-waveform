@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Group verified GUI MOV, JSON and optional MP4 files under one batch output
+  folder. Keep previous queues across runs and the active tab across refresh.
+- Use the original EwP gear, decimal GB, metadata-only file drops and
+  foreground requests for Explorer. Clarify branding rights in License §17.1.
+
 - Recover local drafts, accepted jobs, profiles and the last queue. Add an
   explicit queue table, work and results tabs, measured frame progress, Windows
   result selection, a disk plan and a configurable reserve of at least 10 GiB.
