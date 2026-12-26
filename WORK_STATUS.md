@@ -2,12 +2,22 @@
 
 ## Current state
 
+Start with the [active task list](docs/99-roadmap.md#active-queue-and-windows-backlog).
+The 0.8.0 development checkout includes the [local GUI](docs/26-local-gui.md)
+and a sequential CPU queue with the saved Refined Ribbon / ProRes 4444 /
+ribbon-lut baseline. The operator confirmed both mono masters in Resolve Studio
+on dark backgrounds and reported flattened peaks during louder sections.
+New optional idle motion and MP4 previews preserve the default look.
+Native installer and release qualification are separate.
+
+## Earlier milestones
+
 Specification baseline accepted.
 
 License: EWP Waveform Community License 1.0.
 
-The operator accepted the internal MVP at 0.1.0; current development version is
-0.4.1, including a compatible WSL experiment reporting correction (readable exports,
+The operator accepted the internal MVP at 0.1.0. Version
+0.4.1 included a compatible WSL experiment reporting correction (readable exports,
 not new performance or WSL/GPU/Resolve qualification), and preserving opt-in bounded
 experiment tooling, filled ribbon mapping7, separate Moving mouth revision4,
 selectable appearance/noise/idle controls, reflection and independent horizon,
@@ -50,14 +60,14 @@ there. This does not establish separate inspection of both transparent masters,
 exhaustive frame-by-frame review, universal NLE compatibility, performance
 acceptance, release approval, download confirmation or cleanup authority. The
 [external straight-alpha viewing-copy workflow](docs/08-output-formats.md#full-master-mov-to-mp4-viewing-copies-external-ffmpeg-workflow)
-is documented; automatic MP4 companion export is not implemented.
+was documented before automatic GUI companion export.
 
 **Performance qualification remains separate:** the measured native finishing
 opportunity motivates the bounded row-support guard, but source correctness and
 tiny exact native-plane tests do not establish whole-production speedup or complete
 acceptance. Preserve the accepted look and all baseline/download holds; independent
 production comparison and complete-style assessment remain required. No Rust/native
-rewrite is introduced. Monowave, automatic companion export and full separate
+rewrite is introduced. Monowave and full separate
 CLI/GUI manuals remain future work.
 
 FFmpeg MVP **roadmap** is complete (application, CLI, chunk/resume, benchmark, operator runbook). Spike notes remain in `docs/notes/ffmpeg-spike/`. Operator visual QA: full `s0e00.wav` `iuris-default` ProRes looks usable (no artifacts at a glance); `jobs=4` cut wall time 12604 s → 4010 s (~10× realtime, ~17% CPU). That historical next-evidence suggestion is superseded: locked fixed-axis style
@@ -101,7 +111,7 @@ product delivery and measured optimization are separate work.
 - final normalization thresholds/curve;
 - final performance defaults;
 - public plugin API;
-- browser GUI;
+- packaged browser GUI acceptance;
 - public release (immediately before Docker).
 
 For the opt-in runnable CPU/GPU experiment suite, use

@@ -23,60 +23,83 @@ supersedes older status and next-task suggestions below.
 
 ### Current work on the Windows workstation
 
-- [ ] QA3. The first live browser test restored the accepted table and colors,
-  then both short recordings failed after frame generation. Diagnose the retained
-  diagnostics, check real publication and prevent 100% success on failure.
-- [ ] Q1a. Allow copying previous jobs back into the draft on demand, retaining
-  their colors and styles. Keep previous files and require a fresh destination.
-
-- [ ] OPS1. Bring the current browser GUI to main, preserve history, check exact
-  remote identities. Keep at most one active task branch. Gradually retire
+- [x] QA3. A space before a filename separator yielded a project folder with
+  trailing space and broke Windows publication. Fixed in e0643c4. A real
+  two-recording browser retry published both masters. Terminal errors hide the
+  progress bar. No failed attempt or previous master was overwritten.
+- [x] Q1a. Copy the last batch back to the draft with its colors and styles.
+  Verified after restarting the server. No automatic replay.
+- [x] OPS1. The owner-reviewed GUI (5142320), task rule and QA1 are on main
+  at 57b5a6c. Both integrated installer branches retired. Eight remote heads
+  remain, including one active queue branch. Preserve historical holds.
+- [ ] OPS1a. Review the new candidate and native UX, then integrate. Gradually retire
   reachable, unused branches toward 2–3 total without losing retained work.
   Work locally. If Hermes is needed later, synchronize its Hyper-V VM first.
 - [x] QA1. Local WSL FFmpeg clamps the final coordinate, native Windows
   samples it directly. The independent GEQ probe now drives the coverage oracle
   with exact checks on the clamped edges. Both hosts passed all eight appearance
   tests. Renderer, alpha contract and benchmarks unchanged.
-- [ ] G2a. Repair native file selection after rendering, repeated clicks, refresh,
-  cancel, lost focus, a 600-second picker timeout and disconnects (WinError
-  10053). Release stale busy state. Avoid second writes and traceback noise
-  on disconnected clients without hiding real failures. Check Windows DPI
-  sharpness and foreground behavior. Prefer standard system dialogs.
-- [ ] G2b. Keep the local list as fallback. Use “Wybierz pliki poniżej” for
+- [x] G2a. Windows dialogs now use a DPI-aware thread and an owner. The picker
+  child exits when the requesting connection closes. The browser test started
+  selection after rendering, refreshed mid-dialog and started selection again.
+  No second write on WinError 10053. Timeout and busy handling covered in tests.
+- [ ] G2d. Owner check for actual font sharpness, focus, cancel, repeated
+  selection and multi-monitor scaling after a batch and after reload.
+- [x] G2b. Keep the local list as fallback. Use “Wybierz pliki poniżej” for
   normal guidance and “Wybierz wszystkie nagrania” for select all. Keep
   checkboxes visible even if every recording is already queued. Separate
   connection, current form and prior job errors across polls.
-- [ ] G2c. Mark identical entries on all affected rows. Render the first only,
+- [x] G2c. Mark identical entries on all affected rows. Render the first only,
   report skipped duplicates, preserve order and allow the same input with
   different effective style, color or other settings.
-- [ ] Q1. Persist drafts, accepted jobs, ordering, settings, destination and
-  results across reload and local server restart. Inspect EwP Transcripts.
+- [x] Q1. Persist drafts, accepted jobs, ordering, settings, destination and
+  results across reload and local server restart. Adapted recovery principles
+  from Transcripts (f96a99f). One local queue snapshot, no multi-server editing.
   Handle interruptions explicitly, never auto-replay or overwrite completed jobs.
-- [ ] Q2. Separate editing, “Dodaj do kolejki”, accepted summary table and
+- [x] Q2. Separate editing, “Dodaj do kolejki”, accepted summary table and
   “Start kolejki”. Switch to a progress tab on start. Show real percentages,
   a working gear with explanatory text during waits, and per-result
   “Pokaż w folderze” selecting the published file in Windows Explorer.
-- [ ] Q3. Support drag and drop without browser playback, file uploads or
-  guessing absolute paths. Handle ambiguous matches explicitly. Retain single
-  and multiple path-only selection for large audio files.
-- [ ] Q4. Offer a system output-folder dialog with new-folder support and
+- [x] Q3. Drop from one folder, suppress browser playback and confirm
+  the directory. Test name, size and mtime. No file contents in HTTP.
+- [x] Q4. Offer a system output-folder dialog with new-folder support and
   retain exact custom paths and fresh-output collision protection.
-- [ ] C1. Match the EwP Brand palette and Damian's blue from Transcripts
+- [ ] Q4a. Verify actual Explorer drops, native new-folder creation and
+  “Pokaż w folderze” selection on the owner desktop. The native shell
+  cannot be visually assessed through in-browser automation.
+- [x] C1. Match the EwP Brand palette and Damian's blue from Transcripts
   captions. Keep arbitrary colors. Save named profiles and other settings
-  in separate user data with readable names, following Transcripts.
-- [ ] V1. Inspect loud sections for flattened peaks despite empty top and
-  bottom margins. Distinguish frame geometry from normalization and mapping.
-  Try greater dynamic range and smooth peaks separately from the accepted
-  CPU ribbon-lut preset. Keep reflection, alpha and quiet motion. Expose a
-  subtle deterministic idle/noise control without changing the source audio.
-- [ ] D1. Replace the short-job-only growth assumption with duration- and
-  style-aware per-job and batch planning. Cover 49-minute inputs, hundreds
-  of GB of outputs, temporary space, future particles, free space for editing
-  and a visible refusal before exhaustion. Retain the 10 GiB floor. Evaluate
-  storage savings without silently degrading or deleting masters.
-- [ ] P1. Explain transparent MOV playback limitations in the GUI. Target
+  in the local checkpoint. The six colors include #00AEEF and #F2C55B.
+- [ ] C2. Add portable, human-readable profile files under profiles/ with
+  independent import/export. Keep visual presets and performance separate.
+- [x] V1. Sampled 792 frames per existing full MOV. Both subjects reached
+  74 opaque rows above the axis with at least 13 completely clear top rows
+  in sampled frames. Wide near-level peaks at 157.5 s and 271 s. The observed
+  shape is inside the canvas. Check percentile scaling and soft saturation.
+  Optional quiet motion now uses the existing deterministic idle control.
+- [x] V1a. Two five-second dark MP4 viewing copies from the existing masters
+  center the two observed timestamps. Each has 300 decoded frames.
+- [ ] V1b. Compare a gentler normalization curve and larger dynamic range separately
+  from the accepted CPU ribbon-lut preset. Keep reflection, alpha and quiet motion.
+  Full-episode visual acceptance remains necessary for a new production look.
+- [x] D1. Duration/canvas/fps estimates for PCM WAVs, a temporary working copy,
+  optional preview allowance and configurable free space for editing (10 GiB
+  minimum). Tested a 49-minute header and simulated space refusal.
+- [ ] D2. Verify actual long runs, per-style and future particle costs, MP3
+  and non-PCM estimates. Compare storage savings without degrading or deleting
+  masters. The 8 GiB fallback still applies when duration is unknown.
+- [x] P1. Explain transparent MOV playback limitations in the GUI. Target
   Resolve Studio and recommend VLC for a quick look. Offer an optional
   composited MP4 preview alongside the transparent master as described below.
+- [x] QA4. Supplied a local PL/EN checklist for native dialogs, queue recovery,
+  profiles, previews and operator assessment of the two loud passages.
+  At 2709ac7 local WSL passed Ruff, mypy (269 files), 3,078 unit/regression
+  tests (53 skipped) and 271 integration tests (14 skipped). A Windows run
+  produced three verified MOV/JSON pairs and three dark MP4 copies. The live
+  browser run at e0643c4 predates the new MP4 and quiet-motion controls.
+  G2d and Q4a are still open.
+- [x] OPS3. Make the active task list discoverable from the status page and
+  operator index. Distinguish the old CLI instructions from the current GUI.
 
 ### Later follow-up
 
@@ -125,10 +148,9 @@ is not mandatory; choose eventual execution from measured cold end-to-end cost,
 compatibility and maintenance burden. Hardware/runtime and visual/Resolve
 acceptance remain independent pending gates, not completed by implementation.
 
-GUI remains future roadmap work. The operator already has graphical references;
-retain them for a later task. No GUI or additional render style is implemented
-by this package. Earlier MVP2-before-GPU ordering below is historical for this
-bounded experiment scope; the current platform amendment is in chapter 02.
+The experimental package predates the [browser GUI](26-local-gui.md).
+Earlier MVP2-before-GPU ordering below is historical for this bounded
+experiment scope. The current platform amendment is in chapter 02.
 
 ## Current navigation — 0.2.1 exact ribbon finishing
 
@@ -250,7 +272,7 @@ reference; this documentation update does not regenerate it or qualify new looks
 - [ ] GPU feasibility/RTX 3090 benchmark (after default-preset look stays locked, CPU `jobs` evidence is in, and custom-renderer CPU throughput is measured);
 - [ ] low-resource profiles/minimum hardware;
 - [ ] Windows/Apple Silicon;
-- [ ] browser GUI;
+- [x] local browser GUI, see the active backlog for outstanding acceptance;
 - [ ] remaining operator functions;
 - [ ] public release (internal betas until then; no release candidate until public release approaches);
 - [ ] Docker (public release is immediately before the Docker image);
@@ -307,18 +329,14 @@ placeholder CLI or implemented multi-speaker capability is supplied.
 
 ## Output delivery and manuals — future only
 
-- [ ] Preserve transparent MOV masters and offer optional, correctly composited
-  opaque MP4 companions, including regeneration from an existing master without
-  audio re-analysis or waveform rendering. Automatic companion export is planned,
-  not a current application/CLI capability. The current [external FFmpeg workflow](
+- [x] The local GUI can generate dark opaque MP4 companions for new MOV masters.
+- [ ] Offer GUI regeneration from an existing master without
+  audio re-analysis or waveform rendering. The current [external FFmpeg workflow](
   08-output-formats.md#full-master-mov-to-mp4-viewing-copies-external-ffmpeg-workflow)
   is a separate manual conversion, not implementation of this backlog item.
 - [ ] Develop full user manuals later as separate CLI and GUI versions. Do not
   interpret this item or the focused conversion recipe as an existing GUI or new
   CLI command/option.
 
-The next separate product task is profiling the accepted mapping7 ribbon pipeline
-from freshly fetched current integrated main to identify substantial optimization
-opportunities while preserving the accepted look and retention holds. Profiling,
-optimization and any choice of a Rust/native rewrite are not started or selected
-by this integration; no performance claim is made.
+Later profiling will compare local WSL and native Windows while preserving
+the accepted look and retention holds. No Rust/native rewrite is selected.

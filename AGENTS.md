@@ -21,8 +21,9 @@ Deferred features include public plugin loading, production-default GPU renderin
 Docker deployment, Apple Silicon validation, project manifests, and extra output formats.
 Opt-in bounded CUDA/Vulkan experiments and native Windows development/testing/execution
 are in scope under `EXPERIMENTS.md`; qualification and operator acceptance remain distinct.
-Ubuntu is a reference environment, not a permanent deployment restriction. The separately
-authorized first GUI slice is a loopback-only local two-file sequential CPU workflow;
+Ubuntu is a reference environment, not a permanent deployment restriction. The
+authorized GUI is a loopback-only sequential CPU queue with individual style
+and color choices and optional silent MP4 viewing copies derived from verified MOVs,
 see `docs/26-local-gui.md`. Native Windows GUI packaging/acceptance, final branding,
 GPU GUI work and public release remain deferred. The separately authorized first
 internal Windows per-user install/check/launch slice is defined in
@@ -37,7 +38,7 @@ Do not introduce speculative infrastructure.
 The project is a modular monolith.
 
 ```text
-CLI or future GUI
+CLI or browser GUI
         |
         v
 application API

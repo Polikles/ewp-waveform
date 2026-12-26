@@ -1,7 +1,12 @@
 # Operator instructions
 
-These files describe internal-MVP checkout-based installation and operation of
-`waveform` 0.4.1 with uv, Python >=3.12,<3.13 and system FFmpeg. Ubuntu/WSL is a
+For current work start with the [PL/EN browser guide](../docs/26-local-gui.md),
+the [active backlog](../docs/99-roadmap.md#active-queue-and-windows-backlog)
+and the [internal Windows installer](../docs/28-windows-installer.md). An older
+installation keeps its bundled GUI until it is explicitly updated.
+
+The earlier checkout and CLI recipes below cover
+`waveform` with uv, Python >=3.12,<3.13 and system FFmpeg. Ubuntu/WSL is a
 reference recipe, not a blanket clean-host qualification. They are not the
 architecture spec (`docs/`).
 
@@ -12,8 +17,8 @@ Version 0.3.0 adds opt-in [experiment tooling](../docs/24-experiments.md), prese
 selectable appearance/reflection/horizon and foreground modes. Existing CLI
 defaults and transparent MOV/PNG outputs remain unchanged. See
 [`../WORK_STATUS.md`](../WORK_STATUS.md) for bounded operator feedback and the
-separate performance qualification; automatic MP4 export and full manuals remain future
-work.
+separate performance qualification. The browser now offers optional dark MP4
+copies. Standalone CLI conversion and full manuals remain future work.
 
 Developer quality gates remain in [`../DEVELOPMENT.md`](../DEVELOPMENT.md).
 

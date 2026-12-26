@@ -1,13 +1,15 @@
 # EWP Waveform
 
-> `ewp-waveform` is a local-first CLI application for generating deterministic, transparent animated waveform assets from audio recordings. The intended executable is `waveform`.
+> `ewp-waveform` generates deterministic transparent waveform assets locally through a browser interface and the `waveform` CLI.
 
 ## Status
 
 - Specification baseline: accepted.
 - Implementation status: FFmpeg MVP roadmap complete (code + operator runbook). Internal beta; visual QA of speech and long jobs are operator evidence, not missing commands.
 - Development version: **0.8.0**; internal Windows per-user setup supports
-  Quick update and the browser has a same-style production queue. Opt-in approximation
+  Quick update. The checkout GUI adds a persistent queue with per-file styles
+  and colors. See the [active backlog](docs/99-roadmap.md#active-queue-and-windows-backlog)
+  for verification boundaries. Opt-in approximation
   experiments remain operator-assessed; see
   [the experiment contract](docs/24-experiments.md).
 - Release status: internal beta; no release candidate; no public release.
@@ -52,8 +54,9 @@ Open the complete loopback URL printed in the terminal if the browser does not
 open automatically. Use **Add files** to select multiple WAV/MP3 files or
 **Add another** for one. Each entry starts with the approved Refined Ribbon
 production preset and accepts its own style and waveform color. Choose a new
-output directory. Start the sequential CPU queue and keep the service running
-until it finishes. Each entry shows its state, logs and validated MOV/JSON paths
+output directory. Click **Add to queue**, review the table and space estimate,
+then click **Start queue**. Keep the service running until it finishes.
+Each distinct job shows its state, logs and validated MOV/JSON paths
 or error. No audio is uploaded. Use `--no-browser` for manual opening and
 `--port 8766` if the default port is busy. See [GUI workflow and decisions](docs/26-local-gui.md).
 For internal Windows installation see [the per-user setup](installer/README.md).
@@ -117,7 +120,7 @@ uv run waveform render "/path/to/audio" --preset iuris-default --output-dir "/pa
 - Source audio is immutable.
 - One source track normally maps to one waveform asset.
 - FFmpeg is a backend, not the public configuration model.
-- CLI and future GUI use the same application API.
+- CLI and browser GUI use the same application API.
 - Visual presets are separate from performance profiles.
 - Alpha transparency is mandatory.
 - ProRes 4444 and PNG sequence are MVP formats.
