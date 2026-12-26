@@ -11,45 +11,56 @@ supersedes older status and next-task suggestions below.
 
 ### Owner review of 873c61d and follow-up
 
-- [ ] QA6. Investigate intermittent Windows 10053 while refusing a malformed
-  HTTP request in the local test suite. Recheck error delivery without
-  relaxing the body contract, consuming oversized data or retrying requests.
-- [ ] QA7. Resolve WSL mypy findings for the Windows-only shell flag and
-  typed historical responses. Repeat the quality gates on the final revision.
+- [x] QA8. Initial WSL contour PNG test failed during decode before the
+  image comparison. Retained stderr did not identify a definitive cause.
+  Final WSL integration passed, as did three additional isolated reruns.
+  Reopen if it recurs. Keep concurrent suites in distinct temporary roots.
+
+- [x] QA6. Close the response side before a bounded discard on a POST refusal.
+  Windows passed 24 malformed-header requests and the full body-contract
+  matrix. No change to token checks, JSON limits or transfer policy.
+- [x] QA7. Resolved WSL type findings for the Windows-only shell flag and
+  history reads. At f87a92a Ruff and mypy (270 files) passed, unit/regression
+  had 3,085 passes and 54 skips and integration had 271 passes and 14 skips.
+  The focused Windows run at 9fec5b6 passed 146 tests. Three Windows symlink
+  fixtures refused by the host were deselected and passed in WSL. The live
+  browser at f87a92a verified reload, two earlier queues, MP4 toggling,
+  a real MOV/JSON/MP4 render and the Explorer request.
 
 - [x] G7, G9–G13 and G16 passed their operator checks, subject to the
   refinements below. G13 switched to progress automatically. The terminal
   was clean. G14 selected the correct file and VLC played the MOV.
-- [ ] G8. First drop asked for a directory, later drops worked after picking.
-  Improve the first drop and retain confirmed folder context. Only transmit
-  paths or local lookup metadata, even above 500 MB. No audio in HTTP.
-- [ ] G9a/G13a. Use the actual Transcripts brand gear. Remove personal color
-  guidance from the UI. Use first-person singular author copy in both languages.
-- [ ] B1. Document in PL/EN and in the license that EwP Brand is the EwP
-  reference palette for creating styles. Reserve the branding, icons and
-  supplied graphics outside open-source licensing. No modification or reuse
-  in other projects. Preserve all third-party notices.
-- [ ] G11a. Display actual decimal GB, including the reserve. Preserve the
-  minimum number of protected bytes and previously saved settings.
-- [ ] G12a. Explain stable loopback address and port versus the fresh session
-  fragment at each restart. Keep access controls intact.
-- [ ] G14a. Diagnose missing checked MP4s on the workstation. Show actual
-  MOV, JSON and MP4 status and paths, including any preview failure.
-- [ ] G14b. Bring Explorer to the foreground on reveal where Windows permits.
-- [ ] G15. Keep the chosen tab on refresh. Retain finished batches, paths
-  and original sources when adding drafts, refreshing and running another
-  batch. Distinguish repeated work from duplicates within the pending queue.
-- [ ] R7/R8. Both peaks confirmed flat. Compare one linear scale for the
-  entire recording without local peak flattening. Retain the approved
-  baseline and assess paired samples before changing production.
-- [ ] O1. Provide one shallow output folder per GUI batch with clear unique
-  file names and separate diagnostics, preserving CLI and prior outputs.
+- [x] G8. First drop opens the Windows source folder picker directly if
+  necessary. Reuse the previous input folder. Controlled 700 and 720 MB
+  file descriptors sent metadata only. Real Explorer drop remains in G17.
+- [x] G9a/G13a. Copied the unmodified gear from Transcripts f96a99f.
+  Removed personal color guidance and adopted first-person singular copy.
+- [x] B1. Recorded palette usage and restrictions on original graphics in
+  [the bilingual guide](26-local-gui.md) and [License §17.1](../LICENSE).
+- [x] G11a. Decimal GB display and 11 GB minimum, preserving the 10 GiB
+  internal floor. Existing binary reserves round up to a whole GB.
+- [x] G12a. Documented the stable loopback port and fresh session fragment.
+- [x] G14a. Located both original MP4s in per-track preview folders and
+  matched their receipt hashes. Each is H.264 with 23,741 frames. The
+  selected format list and successful file list now show MP4 when present.
+- [x] G14b. Request foreground on the matching Explorer selection only.
+  Windows returned success in the browser test. Check desktop focus in G19.
+- [x] G15. Kept the chosen tab after refresh. A second dispatch archives the
+  prior batch in the local checkpoint. Tested two earlier batches in a real
+  browser. No automatic replay. Previous overwritten snapshots stay unavailable.
+- [x] R7/R8. Confirmed flat peaks. [Measured the single-scale comparison](notes/refined-ribbon-peak-review.md)
+  without changing the saved production preset. Operator assessment remains open.
+- [x] O1. Browser deliveries share one shallow output folder per batch.
+  Slot numbers protect repeated names. Separate diagnostics and the old
+  CLI layout remain. Verified three MP4-on jobs followed by one MP4-off.
 - [ ] O2. Later allow individual destination overrides per job. Check volume
   capacity, naming, collisions and independent evidence for each target.
-- [ ] QA5. Provide plain text or Markdown operator checklists only, no forms.
-- [ ] OPS4. After review inspect every remote and local branch. Integrate
-  verified work, retain historical evidence and retire redundant heads
-  without bringing back rejected experiments or losing unique changes.
+- [x] QA5. Provide [a plain PL/EN list](../Instructions/windows-queue-review.md), no forms.
+- [x] OPS4. Inspected all heads. The owner-reviewed 873c61d code and all six
+  historical tips are reachable from main at 54cb073. Two rejected experiments
+  remain history only. Retired six remote heads after remote readback. Two remain.
+- [ ] G17–G21 and R9/R10. Check native desktop UX and compare both scaled
+  excerpts. Complete independent review of the new changes before promotion.
 
 ### Owner review of 5142320
 
@@ -72,10 +83,8 @@ supersedes older status and next-task suggestions below.
 - [x] Q1a. Copy the last batch back to the draft with its colors and styles.
   Verified after restarting the server. No automatic replay.
 - [x] OPS1. The owner-reviewed GUI (5142320), task rule and QA1 are on main
-  at 57b5a6c. Both integrated installer branches retired. Eight remote heads
-  remain, including one active queue branch. Preserve historical holds.
-- [ ] OPS1a. Review the new candidate and native UX, then integrate. Gradually retire
-  reachable, unused branches toward 2–3 total without losing retained work.
+  at 57b5a6c. Both integrated installer branches retired. See OPS4 for later cleanup.
+- [x] OPS1a. Reached the two-branch target while retaining the historical commits.
   Work locally. If Hermes is needed later, synchronize its Hyper-V VM first.
 - [x] QA1. Local WSL FFmpeg clamps the final coordinate, native Windows
   samples it directly. The independent GEQ probe now drives the coverage oracle
@@ -85,8 +94,7 @@ supersedes older status and next-task suggestions below.
   child exits when the requesting connection closes. The browser test started
   selection after rendering, refreshed mid-dialog and started selection again.
   No second write on WinError 10053. Timeout and busy handling covered in tests.
-- [ ] G2d. Owner check for actual font sharpness, focus, cancel, repeated
-  selection and multi-monitor scaling after a batch and after reload.
+- [x] G2d. Owner passed G7 and G16. No broader multi-monitor certification.
 - [x] G2b. Keep the local list as fallback. Use “Wybierz pliki poniżej” for
   normal guidance and “Wybierz wszystkie nagrania” for select all. Keep
   checkboxes visible even if every recording is already queued. Separate
@@ -106,9 +114,8 @@ supersedes older status and next-task suggestions below.
   the directory. Test name, size and mtime. No file contents in HTTP.
 - [x] Q4. Offer a system output-folder dialog with new-folder support and
   retain exact custom paths and fresh-output collision protection.
-- [ ] Q4a. Verify actual Explorer drops, native new-folder creation and
-  “Pokaż w folderze” selection on the owner desktop. The native shell
-  cannot be visually assessed through in-browser automation.
+- [x] Q4a. Owner verified file selection in Explorer. G8 and G14b track
+  fixes to the first drop and Explorer focus. Retest under G17–G21.
 - [x] C1. Match the EwP Brand palette and Damian's blue from Transcripts
   captions. Keep arbitrary colors. Save named profiles and other settings
   in the local checkpoint. The six colors include #00AEEF and #F2C55B.

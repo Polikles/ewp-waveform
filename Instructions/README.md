@@ -5,6 +5,9 @@ the [active backlog](../docs/99-roadmap.md#active-queue-and-windows-backlog)
 and the [internal Windows installer](../docs/28-windows-installer.md). An older
 installation keeps its bundled GUI until it is explicitly updated.
 
+The [Windows review list](windows-queue-review.md) covers recent queue
+changes and both peak-shape comparisons in Polish and English.
+
 The earlier checkout and CLI recipes below cover
 `waveform` with uv, Python >=3.12,<3.13 and system FFmpeg. Ubuntu/WSL is a
 reference recipe, not a blanket clean-host qualification. They are not the
