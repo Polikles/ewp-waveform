@@ -9,6 +9,42 @@ scope and acceptance checks. Update the same IDs after testing. Keep local
 paths, credentials, private media and logs out of the repository. This section
 supersedes older status and next-task suggestions below.
 
+### Owner review of 873c61d and follow-up
+
+- [x] G7, G9–G13 and G16 passed their operator checks, subject to the
+  refinements below. G13 switched to progress automatically. The terminal
+  was clean. G14 selected the correct file and VLC played the MOV.
+- [ ] G8. First drop asked for a directory, later drops worked after picking.
+  Improve the first drop and retain confirmed folder context. Only transmit
+  paths or local lookup metadata, even above 500 MB. No audio in HTTP.
+- [ ] G9a/G13a. Use the actual Transcripts brand gear. Remove personal color
+  guidance from the UI. Use first-person singular author copy in both languages.
+- [ ] B1. Document in PL/EN and in the license that EwP Brand is the EwP
+  reference palette for creating styles. Reserve the branding, icons and
+  supplied graphics outside open-source licensing. No modification or reuse
+  in other projects. Preserve all third-party notices.
+- [ ] G11a. Display actual decimal GB, including the reserve. Preserve the
+  minimum number of protected bytes and previously saved settings.
+- [ ] G12a. Explain stable loopback address and port versus the fresh session
+  fragment at each restart. Keep access controls intact.
+- [ ] G14a. Diagnose missing checked MP4s on the workstation. Show actual
+  MOV, JSON and MP4 status and paths, including any preview failure.
+- [ ] G14b. Bring Explorer to the foreground on reveal where Windows permits.
+- [ ] G15. Keep the chosen tab on refresh. Retain finished batches, paths
+  and original sources when adding drafts, refreshing and running another
+  batch. Distinguish repeated work from duplicates within the pending queue.
+- [ ] R7/R8. Both peaks confirmed flat. Compare one linear scale for the
+  entire recording without local peak flattening. Retain the approved
+  baseline and assess paired samples before changing production.
+- [ ] O1. Provide one shallow output folder per GUI batch with clear unique
+  file names and separate diagnostics, preserving CLI and prior outputs.
+- [ ] O2. Later allow individual destination overrides per job. Check volume
+  capacity, naming, collisions and independent evidence for each target.
+- [ ] QA5. Provide plain text or Markdown operator checklists only, no forms.
+- [ ] OPS4. After review inspect every remote and local branch. Integrate
+  verified work, retain historical evidence and retire redundant heads
+  without bringing back rejected experiments or losing unique changes.
+
 ### Owner review of 5142320
 
 - [x] R1–R3. Both independently colored mono MOVs import and display in
