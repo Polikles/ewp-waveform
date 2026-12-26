@@ -2,6 +2,91 @@
 
 No dates are assigned until evidence supports them.
 
+## Active queue and Windows backlog
+
+Record incoming work here **before starting it**, including owner observations,
+scope and acceptance checks. Update the same IDs after testing. Keep local
+paths, credentials, private media and logs out of the repository. This section
+supersedes older status and next-task suggestions below.
+
+### Owner review of 5142320
+
+- [x] R1–R3. Both independently colored mono MOVs import and display in
+  DaVinci Resolve Studio. The additional Windows test completed both jobs.
+- [x] R4. Keep slight motion during quiet passages. It is intentional.
+- [x] R5. Dark background approved and prioritized. No general light-mode sign-off.
+- [x] R6. Scrubbing is smooth. The Resolve timeline thumbnail sometimes shows
+  activity in quiet passages. Compare the actual frame and audio before treating
+  a cached thumbnail as a rendering defect.
+- [x] G1 and G3–G6 accepted for this trial. G2 needs fixes below. Peak shape,
+  colors and the experience after completing a batch remain open.
+
+### Current work on the Windows workstation
+
+- [ ] OPS1. Bring the current browser GUI to main, preserve history, check exact
+  remote identities. Keep at most one active task branch. Gradually retire
+  reachable, unused branches toward 2–3 total without losing retained work.
+  Work locally. If Hermes is needed later, synchronize its Hyper-V VM first.
+- [ ] QA1. Diagnose the two dark/light alpha assertions on local WSL and compare
+  with native Windows. Preserve the alpha contract. No performance campaign here.
+- [ ] G2a. Repair native file selection after rendering, repeated clicks, refresh,
+  cancel, lost focus, a 600-second picker timeout and disconnects (WinError
+  10053). Release stale busy state. Avoid second writes and traceback noise
+  on disconnected clients without hiding real failures. Check Windows DPI
+  sharpness and foreground behavior. Prefer standard system dialogs.
+- [ ] G2b. Keep the local list as fallback. Use “Wybierz pliki poniżej” for
+  normal guidance and “Wybierz wszystkie nagrania” for select all. Keep
+  checkboxes visible even if every recording is already queued. Separate
+  connection, current form and prior job errors across polls.
+- [ ] G2c. Mark identical entries on all affected rows. Render the first only,
+  report skipped duplicates, preserve order and allow the same input with
+  different effective style, color or other settings.
+- [ ] Q1. Persist drafts, accepted jobs, ordering, settings, destination and
+  results across reload and local server restart. Inspect EwP Transcripts.
+  Handle interruptions explicitly, never auto-replay or overwrite completed jobs.
+- [ ] Q2. Separate editing, “Dodaj do kolejki”, accepted summary table and
+  “Start kolejki”. Switch to a progress tab on start. Show real percentages,
+  a working gear with explanatory text during waits, and per-result
+  “Pokaż w folderze” selecting the published file in Windows Explorer.
+- [ ] Q3. Support drag and drop without browser playback, file uploads or
+  guessing absolute paths. Handle ambiguous matches explicitly. Retain single
+  and multiple path-only selection for large audio files.
+- [ ] Q4. Offer a system output-folder dialog with new-folder support and
+  retain exact custom paths and fresh-output collision protection.
+- [ ] C1. Match the EwP Brand palette and Damian's blue from Transcripts
+  captions. Keep arbitrary colors. Save named profiles and other settings
+  in separate user data with readable names, following Transcripts.
+- [ ] V1. Inspect loud sections for flattened peaks despite empty top and
+  bottom margins. Distinguish frame geometry from normalization and mapping.
+  Try greater dynamic range and smooth peaks separately from the accepted
+  CPU ribbon-lut preset. Keep reflection, alpha and quiet motion. Expose a
+  subtle deterministic idle/noise control without changing the source audio.
+- [ ] D1. Replace the short-job-only growth assumption with duration- and
+  style-aware per-job and batch planning. Cover 49-minute inputs, hundreds
+  of GB of outputs, temporary space, future particles, free space for editing
+  and a visible refusal before exhaustion. Retain the 10 GiB floor. Evaluate
+  storage savings without silently degrading or deleting masters.
+- [ ] P1. Explain transparent MOV playback limitations in the GUI. Target
+  Resolve Studio and recommend VLC for a quick look. Offer an optional
+  composited MP4 preview alongside the transparent master as described below.
+
+### Later follow-up
+
+- [ ] Q5. Learn ETA from several comparable completed runs. Distinguish estimates
+  from observed progress. Add selectable 30/60 fps and filename suffix to
+  speaker-profile mappings within a shared episode prefix.
+- [ ] P2. Precompute small GIFs for every style and effect from representative
+  owner-authorized Damian voice excerpts. Show the selected GIF beside its
+  name in the accepted summary. Keep private recordings outside Git.
+- [ ] V2. Support two offset peaks on a shared axis with independent colors
+  from aligned mono inputs or mapped stereo channels. No speaker separation.
+- [ ] QA2. Compare native Windows and local WSL throughput later during
+  optimization. Hermes has no access to this workstation's WSL.
+- [ ] OPS2. Qualify the current packaged GUI and Quick update on Windows.
+  Plan a graphical installer, Apps & Features entry, repair, rollback,
+  safe uninstall, hardening, PL/EN privacy and security reports and user
+  guides. GitHub Pages follows public release.
+
 ## Refined-ribbon pass closed — 2026-11-15
 
 - Complete/usable: saved stationary refined-ribbon mapping7 / filled-ribbon-v2,

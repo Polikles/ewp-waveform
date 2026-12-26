@@ -89,6 +89,7 @@ Mandatory boundaries:
 
 Work in vertical slices. Before implementation:
 
+0. record new requests and operator feedback in the [active backlog](docs/99-roadmap.md#active-queue-and-windows-backlog) before starting work, then update the same entries with verified outcomes and remaining checks;
 1. read this file and use `docs/README.md` as the specification index;
 2. locate the smallest relevant specification/test/code surface for the task;
 3. read only the relevant requirements, architecture sections, ADRs, schemas, and tests;
