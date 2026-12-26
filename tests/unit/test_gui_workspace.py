@@ -1,0 +1,143 @@
+"""Local queue recovery and effective-job equivalence."""
+
+from __future__ import annotations
+
+import json
+import wave
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from ewp_waveform.application.frame_progress import read_percent, write_frames
+from ewp_waveform.application.local_gui import BusyError, LocalGUIController, match_drop
+from tests.unit.test_local_gui_output import data_root
+
+
+def test_recover_editor_and_terminal_results(tmp_path: Path) -> None:
+    root = data_root(tmp_path)
+    controller = LocalGUIController(data_root=root)
+    baseline = controller.catalog()["baseline"]
+    first = {"audio": str(tmp_path / "Łukasz.wav"), "preset": baseline}
+    second = {**first, "color": "#00AEEF"}
+    output = str(tmp_path / "new")
+    editor = {
+        "draft": [second], "queued": [first], "output": output, "lang": "en",
+        "defaults": {"preset": baseline}, "profiles": {"Żółty": {"preset": baseline}},
+    }
+    saved = controller.save_editor({"revision": 0, "editor": editor})
+    assert saved["revision"] == 1
+    with pytest.raises(BusyError):
+        controller.save_editor({"revision": 0, "editor": editor})
+    again = LocalGUIController(data_root=root)
+    assert again.workspace() == saved
+    assert not Path(output).exists()
+    with pytest.raises(BusyError):
+        again.start({"jobs": [first], "revision": 0, "output_root": output})
+    again.start({"jobs": [first], "revision": 1, "output_root": output})
+    again.wait(10)
+    final = LocalGUIController(data_root=root)
+    assert final.snapshot() == again.snapshot()
+    assert final.snapshot()["jobs"][0]["state"] == "FAILED"
+    restored = final.workspace()["editor"]
+    assert restored["queued"] == [] and restored["draft"] == [second]
+    assert restored["lang"] == "en" and restored["profiles"] == editor["profiles"]
+    assert restored["output"] == ""
+
+
+def test_interrupted_jobs_never_restart(tmp_path: Path) -> None:
+    root = data_root(tmp_path)
+    controller = LocalGUIController(data_root=root)
+    output = str(tmp_path / "unused")
+    controller.start({"audio": [str(tmp_path / f"{n}.wav") for n in range(2)],
+                      "output_root": output})
+    controller.wait(10)
+    checkpoint = root / "state" / "Waveform queue.json"
+    state = json.loads(checkpoint.read_text("utf-8"))
+    state["jobs"][0]["state"] = "RUNNING"
+    state["jobs"][1]["state"] = "QUEUED"
+    checkpoint.write_text(json.dumps(state), encoding="utf-8")
+    restarted = LocalGUIController(data_root=root).snapshot()
+    assert not restarted["busy"] and "interrupt" in restarted["error"].lower()
+    assert [job["state"] for job in restarted["jobs"]] == ["INTERRUPTED", "NOT_ATTEMPTED"]
+    checkpoint.write_bytes(b"broken")
+    with pytest.raises(ValueError):
+        LocalGUIController(data_root=root)
+    assert checkpoint.read_bytes() == b"broken"
+
+
+def test_identical_effective_choices_dispatch_once(tmp_path: Path) -> None:
+    controller = LocalGUIController()
+    catalog = controller.catalog()
+    first = {"audio": str(tmp_path / "one.wav"), "preset": catalog["baseline"]}
+    jobs = [
+        first, {**first, "color": "#c7e6ec"}, {**first, "color": "#00aeef"},
+        {**first, "preset": "iuris-moving-mouth"}, first,
+    ]
+    accepted = controller.start({"jobs": jobs, "output_root": str(tmp_path / "new")})
+    controller.wait(10)
+    assert [job["color"] for job in accepted["jobs"]] == [None, "#00AEEF", None]
+    assert accepted["duplicates"] == [2, 5]
+    assert len(controller.snapshot()["jobs"]) == 3
+
+
+def test_disk_plan_and_refusal_before_any_dispatch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = tmp_path / "long.wav"
+    with wave.open(str(source), "wb") as stream:
+        stream.setparams((1, 1, 100, 0, "NONE", ""))
+        stream.writeframes(bytes(49 * 60 * 100))
+    controller = LocalGUIController()
+    row = {"audio": str(source), "preset": controller.catalog()["baseline"]}
+    output = str(tmp_path / "fresh")
+    editor = {"queued": [row, row], "output": output, "reserve": 30}
+    monkeypatch.setattr("shutil.disk_usage", lambda _: SimpleNamespace(free=100 * 1024**3))
+    controller.save_editor({"revision": 0, "editor": editor})
+    plan = controller.storage(1)
+    assert 71 < plan["output"] < 72 and plan["scratch"] > plan["output"]
+    assert plan["reserve"] == 30 and plan["required"] > 170
+    with pytest.raises(ValueError, match="Insufficient space"):
+        controller.start({"jobs": [row, row], "output_root": output, "revision": 1})
+    assert not Path(output).exists() and not controller.snapshot()["jobs"]
+    with pytest.raises(ValueError):
+        controller.save_editor({"revision": 1, "editor": {**editor, "reserve": 9}})
+
+
+def test_frame_telemetry_never_claims_publication(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    scratch = tmp_path / "tmp"
+    scratch.mkdir()
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("TMPDIR", str(scratch))
+    assert read_percent(tmp_path) is None
+    write_frames(300, 1200)
+    assert read_percent(tmp_path) == 25
+    write_frames(1200, 1200)
+    assert read_percent(tmp_path) == 99
+    (scratch / "frame-count").write_bytes(b"bad")
+    assert read_percent(tmp_path) is None
+
+
+def test_drop_requires_matching_local_metadata(tmp_path: Path) -> None:
+    recording = tmp_path / "Głos.wav"
+    recording.write_bytes(b"abc")
+    item = {"name": recording.name, "size": 3,
+            "modified": recording.stat().st_mtime_ns // 1_000_000}
+    assert match_drop({"directory": str(tmp_path), "files": [item]}) == [str(recording)]
+    for changed in ({"size": 4}, {"modified": 0}, {"data": "xyz"},
+                    {"name": "../Głos.wav"}, {"name": str(recording)}):
+        with pytest.raises(ValueError):
+            match_drop({"directory": str(tmp_path), "files": [{**item, **changed}]})
+
+
+def test_reveal_is_bound_to_verified_job_and_its_output(tmp_path: Path) -> None:
+    controller = LocalGUIController()
+    request = {"jobs": [{"audio": str(tmp_path / "gone.wav"), "preset": "iuris-default"}],
+               "output_root": str(tmp_path / "out")}
+    controller.start(request)
+    controller.wait(10)
+    for index in (0, -1, True, "0"):
+        with pytest.raises(ValueError):
+            controller.published_mov(index, request["output_root"])

@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hmac
 import json
+import os
 import secrets
+import select
 import socket
+import subprocess
 import sys
 import threading
 import webbrowser
@@ -20,6 +24,7 @@ from ewp_waveform.application.local_gui import (
     ExecutionOptions,
     LocalGUIController,
     browse,
+    match_drop,
 )
 from ewp_waveform.native_picker import pick_audio
 
@@ -42,6 +47,7 @@ class LocalGUIServer(ThreadingHTTPServer):
     def __init__(self, controller: LocalGUIController, port: int) -> None:
         self.controller = controller
         self.picker_lock = threading.Lock()
+        self.closing = threading.Event()
         self.token = secrets.token_urlsafe(32)
         super().__init__(("127.0.0.1", port), LocalGUIHandler)
 
@@ -51,6 +57,7 @@ class LocalGUIServer(ThreadingHTTPServer):
         return connection, address
 
     def server_close(self) -> None:
+        self.closing.set()
         self.controller.close_admission()
         super().server_close()
 
@@ -83,10 +90,22 @@ class LocalGUIHandler(BaseHTTPRequestHandler):
             "img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
         )
         self.send_header("Connection", "close")
-        self.end_headers()
         self.close_connection = True
-        if self.command != "HEAD":
-            self.wfile.write(body)
+        # A browser can leave mid-response. Never attempt a second HTTP
+        # response on that socket. Application/storage errors still propagate.
+        with contextlib.suppress(ConnectionError, TimeoutError):
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+
+    def _disconnected(self) -> bool:
+        if self.server.closing.is_set():
+            return True
+        try:
+            ready, _, _ = select.select([self.connection], [], [], 0)
+            return bool(ready) and not self.connection.recv(1, socket.MSG_PEEK)
+        except OSError:
+            return True
 
     def _authorize(self) -> str | None:
         expected_host = f"127.0.0.1:{self.server.server_port}"
@@ -125,6 +144,8 @@ class LocalGUIHandler(BaseHTTPRequestHandler):
         try:
             if path == "/api/state":
                 self._reply(200, self.server.controller.snapshot())
+            elif path == "/api/workspace":
+                self._reply(200, self.server.controller.workspace())
             elif path == "/api/presets":
                 self._reply(200, self.server.controller.catalog())
             elif path == "/api/output-suggestion":
@@ -163,7 +184,8 @@ class LocalGUIHandler(BaseHTTPRequestHandler):
         path = self._authorize()
         if path is None:
             return
-        if path not in ("/api/start", "/api/pick-audio"):
+        if path not in ("/api/start", "/api/pick-audio", "/api/pick-folder",
+                        "/api/workspace", "/api/reveal", "/api/storage", "/api/drop-match"):
             self._reply(404, {"error": "not found"})
             return
         try:
@@ -185,8 +207,32 @@ class LocalGUIHandler(BaseHTTPRequestHandler):
             if len(data) != length:
                 raise ValueError("incomplete request body")
             payload = json.loads(data.decode("utf-8"))
-            if path == "/api/pick-audio":
-                if (
+            if path == "/api/workspace":
+                self._reply(200, self.server.controller.save_editor(payload))
+                return
+            if path == "/api/drop-match":
+                self._reply(200, {"paths": match_drop(payload)})
+                return
+            if path == "/api/storage":
+                if not isinstance(payload, dict) or set(payload) != {"revision"}:
+                    raise ValueError("expected revision")
+                self._reply(200, self.server.controller.storage(payload["revision"]))
+                return
+            if path == "/api/reveal":
+                if sys.platform != "win32" or not isinstance(payload, dict) or set(payload) != {
+                    "index", "output_root"
+                }:
+                    raise ValueError("expected Windows queue result index and output_root")
+                mov = self.server.controller.published_mov(payload["index"], payload["output_root"])
+                subprocess.Popen([str(Path(os.environ["SYSTEMROOT"]) / "explorer.exe"),
+                                  "/select,", str(mov)])
+                self._reply(200, {"ok": True})
+                return
+            if path in {"/api/pick-audio", "/api/pick-folder"}:
+                folder = path == "/api/pick-folder"
+                if folder and payload != {}:
+                    raise ValueError("expected empty folder request")
+                if not folder and (
                     not isinstance(payload, dict) or set(payload) != {"multiple"}
                     or not isinstance(payload["multiple"], bool)
                 ):
@@ -196,7 +242,12 @@ class LocalGUIHandler(BaseHTTPRequestHandler):
                 ):
                     raise BusyError("queue or file picker already active")
                 try:
-                    self._reply(200, {"paths": pick_audio(multiple=payload["multiple"])})
+                    cancelled = self._disconnected
+                    if folder:
+                        paths = pick_audio(multiple=False, cancelled=cancelled, folder=True)
+                    else:
+                        paths = pick_audio(multiple=payload["multiple"], cancelled=cancelled)
+                    self._reply(200, {"paths": paths})
                 finally:
                     self.server.picker_lock.release()
                 return
@@ -247,6 +298,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise ValueError(f"--{label} must name an existing absolute executable path")
         controller = LocalGUIController(
             data_root=args.data_root,
+            state_dir=Path.home() / ".ewp-waveform" / "state",
             execution_options=ExecutionOptions(
                 python=args.python, ffmpeg=args.ffmpeg, ffprobe=args.ffprobe,
             )

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import multiprocessing as multiprocessing
+import os
 import shutil as shutil
 import sys
 import time as time
@@ -318,8 +319,15 @@ def _tick_frames(
     note: Callable[[str], None],
     label: str,
 ) -> Iterator[bytes]:
+    # Optional structured telemetry in the supervised child's own scratch.
+    # Chunk-local counts are not whole-job percentages.
+    report = os.environ.get("EWP_GUI_FRAME_COUNTS") == "1" and label in {"spectrum", "temporal"}
     for index, frame in enumerate(frames, start=1):
         if index == 1 or index == n_frames or index % 300 == 0:
+            if report:
+                from ewp_waveform.application.frame_progress import write_frames
+
+                write_frames(index, n_frames)
             note(f"{label} frame {index}/{n_frames}")
         yield frame
 

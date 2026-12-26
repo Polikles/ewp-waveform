@@ -18,7 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
 
 from ewp_waveform.application.portable_experiments_dependencies import (
     prepared_environment,
@@ -513,6 +513,8 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
             },
         )
         print(f"Output root: {media}\nLogs: {evidence}", flush=True)
+        if getattr(args, "gui_frames", False):
+            env["EWP_GUI_FRAME_COUNTS"] = "1"
         command(render_argv, evidence / "ordinary-cli", args.timeout_seconds)
         verify_argv = python_module(
             python, HELPER_MODULE, "--_verify", str(media / "output")
@@ -583,7 +585,7 @@ class JobEvent:
     """One-based queue transition; success follows all publication/final checks."""
 
     index: int
-    state: str
+    state: Literal["RUNNING", "SUCCEEDED", "FAILED", "NOT_ATTEMPTED"]
     media: Path
     evidence: Path
     error: str = ""
@@ -710,6 +712,8 @@ def run_queue(
             source, preset = entry.source, entry.preset
             # Keep _render_one's four-argument interface and isolate each selection.
             job_args = argparse.Namespace(**vars(args))
+            if getattr(args, "gui_growth", None):
+                job_args.max_growth_gib = args.gui_growth[index - 1]
             job_args.job_preset = preset
             job_args.waveform_color = entry.color
             job_args.preset_reference = _config_reference(preset) if preset is not None else None

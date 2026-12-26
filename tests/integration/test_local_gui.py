@@ -121,6 +121,14 @@ def test_gui_http_real_ordered_presets_and_input_failure(
         assert [j["state"] for j in state["jobs"]] == [
             "FAILED" if index == bad_index else "SUCCEEDED" for index in range(len(ordered))
         ], state
+        controller.wait(5)
+        restored = LocalGUIController(data_root=data)
+        assert restored.snapshot() == state
+        for index, row in enumerate(state["jobs"]):
+            if row["state"] == "SUCCEEDED":
+                assert restored.published_mov(index, str(root)) == Path(row["mov"])
+                with pytest.raises(ValueError):
+                    restored.published_mov(index, str(tmp_path))
         if bad_index != 0:
             assert first_held == frozen_tree(root / "tracks/01/output", root / "logs/01")
         ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")

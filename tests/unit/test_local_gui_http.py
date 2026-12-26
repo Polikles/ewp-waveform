@@ -64,7 +64,9 @@ def test_loopback_token_no_cors_and_snapshot(server: gui.LocalGUIServer) -> None
         other.server_close()
 
 
-@pytest.mark.parametrize("path", ["/api/state", "/api/presets", "/api/browse", "/api/start"])
+@pytest.mark.parametrize("path", ["/api/state", "/api/presets", "/api/browse", "/api/start",
+                                  "/api/workspace", "/api/reveal", "/api/pick-folder",
+                                  "/api/drop-match", "/api/storage"])
 @pytest.mark.parametrize("token", [None, "wrong"])
 def test_unauthenticated_api_forbidden(
     server: gui.LocalGUIServer, path: str, token: str | None
@@ -132,7 +134,7 @@ def test_native_picker_only_returns_paths_and_requires_token(
     paths = [rf"D:\Łódź\odcinek {i}.wav" for i in range(53)]
     calls = []
 
-    def pick(*, multiple: bool) -> list[str]:
+    def pick(*, multiple: bool, cancelled: object) -> list[str]:
         calls.append(multiple)
         return paths if multiple else paths[:1]
 
@@ -166,7 +168,7 @@ def test_powershell_winforms_with_controlled_selection(monkeypatch: pytest.Monke
     # Exercise the actual Windows PowerShell, WinForms configuration, JSON and UTF-8
     # transport without requiring interaction with a live modal dialog in CI.
     script = native_picker._DIALOG.replace(
-        "$dialog.ShowDialog()", "[System.Windows.Forms.DialogResult]::OK",
+        "$dialog.ShowDialog($owner)", "[System.Windows.Forms.DialogResult]::OK",
     ).replace(
         "@($dialog.FileNames)",
         r"@(1..$(if ($dialog.Multiselect) { 53 } else { 1 }) | "
@@ -180,6 +182,36 @@ def test_powershell_winforms_with_controlled_selection(monkeypatch: pytest.Monke
         "[System.Windows.Forms.DialogResult]::OK", "[System.Windows.Forms.DialogResult]::Cancel", 1,
     ))
     assert native_picker.pick_audio(multiple=True) == []
+
+
+def test_picker_timeout_releases_lock(
+    server: gui.LocalGUIServer, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def failed(**kwargs: object) -> list[str]:
+        raise RuntimeError("Picker timeout")
+
+    monkeypatch.setattr(gui, "pick_audio", failed)
+    options = {"Content-Type": "application/json"}
+    for code in (400, 200):
+        assert request(server, "/api/pick-audio", method="POST", headers=options,
+                       body=b'{"multiple":true}')[0] == code
+        assert not server.picker_lock.locked()
+        monkeypatch.setattr(gui, "pick_audio", lambda **kwargs: [])
+
+
+def test_disconnected_write_does_not_send_a_second_response(
+    server: gui.LocalGUIServer, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    writes = []
+
+    def disconnected(handler: gui.LocalGUIHandler) -> None:
+        writes.append(1)
+        raise ConnectionAbortedError(10053, "disconnected")
+
+    monkeypatch.setattr(gui.LocalGUIHandler, "end_headers", disconnected)
+    with pytest.raises(http.client.RemoteDisconnected):
+        request(server)
+    assert writes == [1]
 
 
 def test_long_unicode_backlog_is_metadata_only(
@@ -254,7 +286,8 @@ def test_start_accepted_immediate_busy_and_existing_collision(
 
     monkeypatch.setattr(production, "_render_one", render)
     selected = {
-        "jobs": [{"audio": str(tmp_path / "missing.wav"), "preset": "iuris-default"}] * 2,
+        "jobs": [{"audio": str(tmp_path / name), "preset": "iuris-default"}
+                 for name in ("missing.wav", "other.wav")],
         "output_root": str(tmp_path / "out"),
     }
     body = json.dumps(selected).encode()

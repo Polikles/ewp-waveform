@@ -12,12 +12,15 @@ import re
 import stat
 import sys
 import threading
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
 from ewp_waveform.application import production_render as production
+from ewp_waveform.application.frame_progress import read_percent
+from ewp_waveform.application.gui_storage import StoragePlan, plan_batch
+from ewp_waveform.application.gui_workspace import Editor, GUIJob, Selection, Workspace
 from ewp_waveform.application.portable_experiments_state import outside_git
 from ewp_waveform.config.filenames import (
     collision_key,
@@ -56,18 +59,6 @@ class ExecutionOptions:
         return result
 
 
-@dataclass
-class GUIJob:
-    audio: str
-    preset: str
-    color: str | None = None
-    state: str = "QUEUED"
-    error: str = ""
-    mov: str = ""
-    result_json: str = ""
-    log_path: str = ""
-
-
 def _absolute(value: object, label: str) -> Path:
     if not isinstance(value, str) or not value or "\x00" in value:
         raise ValueError(f"{label} must be an absolute path")
@@ -103,6 +94,32 @@ def browse(path: str | None = None) -> dict[str, Any]:
     return {"path": str(selected), "parent": str(selected.parent), "entries": entries}
 
 
+def match_drop(payload: object) -> list[str]:
+    """Resolve only exact file metadata under one explicitly selected directory."""
+    if not isinstance(payload, dict) or set(payload) != {"directory", "files"}:
+        raise ValueError("expected directory and file metadata")
+    root = _absolute(payload["directory"], "directory")
+    _no_symlink_components(root)
+    if not root.is_dir() or not isinstance(payload["files"], list) or not payload["files"]:
+        raise ValueError("expected one directory and audio files")
+    paths = []
+    for item in payload["files"]:
+        if not isinstance(item, dict) or set(item) != {"name", "size", "modified"}:
+            raise ValueError("expected name, size and modified")
+        name = item["name"]
+        if (not isinstance(name, str) or Path(name).name != name or "/" in name
+                or "\\" in name or not name.lower().endswith((".wav", ".mp3"))):
+            raise ValueError("expected a local WAV or MP3 filename")
+        path = _absolute(str(root / name), "audio")
+        _no_symlink_components(path)
+        info = path.stat()
+        if (not stat.S_ISREG(info.st_mode) or info.st_size != item["size"]
+                or info.st_mtime_ns // 1_000_000 != item["modified"]):
+            raise ValueError("file metadata mismatch")
+        paths.append(str(path))
+    return paths
+
+
 class LocalGUIController:
     """Own exactly one sequential queue and immutable, lock-protected snapshots."""
 
@@ -110,6 +127,7 @@ class LocalGUIController:
         self, *, options: list[str] | None = None,
         execution_options: ExecutionOptions | None = None,
         data_root: Path | str | None = None,
+        state_dir: Path | None = None,
     ) -> None:
         if options is not None and execution_options is not None:
             raise ValueError("supply options or execution_options, not both")
@@ -125,9 +143,6 @@ class LocalGUIController:
         self._busy = False
         self._closing = False
         self._fenced = False
-        self._error = ""
-        self._jobs: list[GUIJob] = []
-        self._output_root = ""
         self._worker: threading.Thread | None = None
         self._finished = threading.Event()
         self._finished.set()
@@ -145,6 +160,74 @@ class LocalGUIController:
                 raise ValueError("--data-root requires an existing data_root/output directory")
             outside_git([parent])
             self._default_output_parent = parent
+            state_dir = data_root / "state"
+        self._checkpoint = state_dir / "Waveform queue.json" if state_dir else None
+        self._saved = Workspace.load(self._checkpoint)
+        self._jobs = self._saved.jobs
+        self._error = self._saved.error
+        self._output_root = self._saved.output_root
+        self._styles = {name: load_preset(str(path)) for name, path in self._presets.items()}
+        self._colors = {name: preset.waveform.color for name, preset in self._styles.items()}
+        self._plan: StoragePlan | None = None
+
+    def _plan_editor(self) -> StoragePlan:
+        editor = self._saved.editor
+        root = _absolute(editor.output, "output_root")
+        if root.exists():
+            raise FileExistsError("output_root already exists; select a NEW path")
+        rows: dict[tuple[Path, str, str], Selection] = {}
+        for row in editor.queued:
+            color = (row.color or self._colors[row.preset]).upper()
+            rows[(Path(row.audio), row.preset, color)] = row
+        return plan_batch(root, list(rows.values()), self._styles, editor.reserve)
+
+    def storage(self, revision: object) -> dict[str, Any]:
+        with self._lock:
+            self._check_revision(revision)
+            plan = self._plan_editor()
+            return {
+                "free": plan.free, "output": plan.output, "scratch": plan.scratch,
+                "required": plan.required, "unknown": plan.unknown, "reserve": plan.reserve,
+            }
+
+    def _record(self) -> None:
+        self._saved.jobs = self._jobs
+        self._saved.output_root = self._output_root
+        self._saved.error = self._error
+        self._saved.write(self._checkpoint)
+
+    def workspace(self) -> dict[str, Any]:
+        with self._lock:
+            return {
+                "revision": self._saved.revision,
+                "editor": self._saved.editor.model_dump(exclude_none=True),
+                "persistent": self._checkpoint is not None,
+            }
+
+    def _check_revision(self, revision: object) -> None:
+        if type(revision) is not int or revision != self._saved.revision:
+            raise BusyError("Queue changed in another tab. Reload before editing.")
+
+    def save_editor(self, payload: object) -> dict[str, Any]:
+        with self._lock:
+            if self._busy or self._closing:
+                raise BusyError("Cannot edit during a render or shutdown")
+            if not isinstance(payload, dict) or set(payload) != {"revision", "editor"}:
+                raise ValueError("expected revision and editor")
+            self._check_revision(payload["revision"])
+            editor = Editor.model_validate(payload["editor"])
+            for entry in [*editor.draft, *editor.queued]:
+                _absolute(entry.audio, "audio")
+            choices = [*editor.draft, *editor.queued, *editor.profiles.values(), editor.defaults]
+            for choice in choices:
+                if choice is not None and choice.preset not in self._presets:
+                    raise ValueError("select a built-in preset name")
+            updated = self._saved.model_copy(update={
+                "revision": self._saved.revision + 1, "editor": editor,
+            })
+            updated.write(self._checkpoint)
+            self._saved = updated
+            return self.workspace()
 
     def output_suggestion(self, first: str = "iuris-ribbon-refined",
                           second: str = "iuris-moving-mouth", *,
@@ -178,20 +261,45 @@ class LocalGUIController:
         return {
             "presets": self.presets(),
             "baseline": production.PRESET.stem,
-            "colors": {
-                name: load_preset(str(path)).waveform.color for name, path in self._presets.items()
-            },
+            "colors": dict(self._colors),
             "native_picker": os.name == "nt",
         }
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
+            jobs = [job.model_dump() for job in self._jobs]
+            for index, row in enumerate(jobs, 1):
+                if row["state"] == "RUNNING":
+                    media = Path(self._output_root)
+                    if len(jobs) > 1:
+                        media = media / "tracks" / f"{index:02d}"
+                    row["percent"] = read_percent(media)
             return {
                 "busy": self._busy,
-                "jobs": [asdict(job) for job in self._jobs],
+                "jobs": jobs,
+                **({"duplicates": self._saved.duplicates.copy()} if self._saved.duplicates else {}),
                 "error": self._error,
                 "output_root": self._output_root,
             }
+
+    def published_mov(self, index: object, output_root: object) -> Path:
+        """Only reveal a verified job in this specific queue, never a supplied path."""
+        with self._lock:
+            if type(index) is not int or not 0 <= index < len(self._jobs):
+                raise ValueError("invalid result index")
+            job = self._jobs[index]
+            if output_root != self._output_root or job.state != "SUCCEEDED":
+                raise ValueError("result unavailable")
+            owned = _absolute(output_root, "output_root")
+            if len(self._jobs) > 1:
+                owned = owned / "tracks" / f"{index + 1:02d}"
+            mov = _absolute(job.mov, "mov")
+            if not mov.is_relative_to(owned / "output") or mov.suffix.lower() != ".mov":
+                raise ValueError("unexpected publication path")
+            _no_symlink_components(mov)
+            if not mov.is_file():
+                raise ValueError("MOV no longer available")
+            return mov
 
     def start(self, payload: object) -> dict[str, Any]:
         with self._lock:
@@ -202,6 +310,13 @@ class LocalGUIController:
             if not isinstance(payload, dict):
                 raise ValueError("expected jobs or audio, and output_root")
             fields = set(payload)
+            if "revision" in fields:
+                self._check_revision(payload["revision"])
+                fields.remove("revision")
+                if (payload.get("jobs") != [
+                    row.model_dump(exclude_none=True) for row in self._saved.editor.queued
+                ] or payload.get("output_root") != self._saved.editor.output):
+                    raise BusyError("Save the current queue before starting")
             same_style = fields == {"audio", "output_root"}
             # Missing/unreadable/invalid audio is entry-local in production.
             if same_style:
@@ -209,7 +324,7 @@ class LocalGUIController:
                 if not isinstance(sources, list) or not sources:
                     raise ValueError("select at least one audio path")
                 jobs = [
-                    GUIJob(str(_absolute(source, "audio")), production.PRESET.stem)
+                    GUIJob(audio=str(_absolute(source, "audio")), preset=production.PRESET.stem)
                     for source in sources
                 ]
             elif fields == {"jobs", "output_root"}:
@@ -232,7 +347,7 @@ class LocalGUIController:
                         ):
                             raise ValueError("color must be #RRGGBB")
                         color = value.upper()
-                    jobs.append(GUIJob(str(source), preset, color))
+                    jobs.append(GUIJob(audio=str(source), preset=preset, color=color))
             else:
                 raise ValueError("expected jobs or audio, and output_root only")
             root = _absolute(payload["output_root"], "output_root")
@@ -244,7 +359,33 @@ class LocalGUIController:
             outside_git([root])
             for job in jobs:
                 outside_git([root], Path(job.audio))
-            self._jobs = jobs
+            unique: dict[tuple[Path, str, str], GUIJob] = {}
+            duplicates: list[int] = []
+            for index, job in enumerate(jobs, 1):
+                effective = (job.color or self._colors[job.preset]).upper()
+                key = (Path(job.audio), job.preset, effective)
+                if key in unique:
+                    duplicates.append(index)
+                else:
+                    unique[key] = job
+            editor = self._saved.editor
+            plan = None
+            if "revision" in payload:
+                plan = self._plan_editor()
+                if plan.free < plan.required:
+                    raise ValueError(
+                        f"Insufficient space: {plan.required:.1f} GiB needed including reserve, "
+                        f"{plan.free:.1f} GiB free"
+                    )
+                editor = editor.model_copy(update={"queued": [], "output": ""})
+            checkpoint = Workspace(
+                revision=self._saved.revision + 1, editor=editor, jobs=list(unique.values()),
+                output_root=str(root), duplicates=duplicates,
+            )
+            checkpoint.write(self._checkpoint)
+            self._saved = checkpoint
+            self._plan = plan
+            self._jobs = checkpoint.jobs
             self._output_root = str(root)
             self._error = ""
             self._busy = True
@@ -261,6 +402,7 @@ class LocalGUIController:
                 for job in self._jobs:
                     job.state = "NOT_ATTEMPTED"
                     job.error = self._error
+                self._record()
                 raise
             return accepted
 
@@ -360,6 +502,7 @@ class LocalGUIController:
                     self._error = (
                         error or "queue supervision failed; restart server after inspection"
                     )
+            self._record()
 
     def _run(self) -> None:
         try:
@@ -377,6 +520,11 @@ class LocalGUIController:
                 argv.extend(self._options.argv())
                 argv.extend(self._extra_options)
             args = production.parser(embedded=True).parse_args(argv)
+            args.gui_frames = True
+            if self._plan is not None:
+                args.reserve_gib = self._plan.reserve
+                if "--max-growth-gib" not in self._extra_options and args.max_growth_gib == 8:
+                    args.gui_growth = self._plan.limits
             code = production.run_queue(args, entries, observer=self._observe)
             with self._lock:
                 if code not in (0, 2, 6):
@@ -402,6 +550,11 @@ class LocalGUIController:
                         job.error = self._error or "queue ended without terminal observation"
                         job.mov = job.result_json = ""
                 self._busy = False
+                try:
+                    self._record()
+                except (OSError, ValueError, RuntimeError) as exc:
+                    self._fenced = True
+                    self._error = f"Could not save final queue state. Check storage: {exc}"
                 self._finished.set()
 
 
