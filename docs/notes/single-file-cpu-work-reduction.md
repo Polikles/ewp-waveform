@@ -54,9 +54,10 @@ as new here.
 A fixed-geometry lobe-major field prototype reduced synthetic field-call cost but
 its actual4s service medians3.318526→3.408495s were slower. A one-frame threaded
 producer/lookahead prototype gave3.210669→3.171497s on4s, then17.384187→17.646281s
-on32s. Neither prototype nor its new execution setting is integrated into main.
-Their exact outputs, experimental source branches and negative observations remain
-retained privately. Temporal-weight precomputation was also a descriptive near-tie
+on32s. Neither prototype nor its new execution setting is in the production tree.
+The field and lookahead sources remain available in Git history at 2c86c6c
+and e19061f respectively. Retain the private outputs and negative observations.
+Temporal-weight precomputation was also a descriptive near-tie
 and was removed from the field prototype. No native rewrite, persistent staging or
 additional queue framework is selected by these results.
 

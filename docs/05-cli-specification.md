@@ -89,6 +89,9 @@ required output and work directories.
 
 Uses the real renderer over a short interval. Expected controls: `--start`, `--duration`, optional future `--template`. Preview uses the preset FPS (default **60**); `--fps 30` is a different identity and will look more stepped at the default scroll speed.
 
+The `preview` defaults are `--start 0.0` and `--duration 8.0` in seconds.
+The `render` command processes the full file and accepts neither flag.
+
 ## Inspect
 
 Reports source/grouping metadata without rendering.
