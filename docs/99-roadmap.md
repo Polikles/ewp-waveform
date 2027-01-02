@@ -9,6 +9,15 @@ scope and acceptance checks. Update the same IDs after testing. Keep local
 paths, credentials, private media and logs out of the repository. This section
 supersedes older status and next-task suggestions below.
 
+### Ribbon Aurora
+
+- [ ] R19. Add the approved Aurora motion study to the GUI with independent
+  per-file colors, retaining the centered geometry, luminous contour, layered
+  strands and reflection. Preserve existing CPU ribbon-lut styles and signatures.
+- [ ] R20. Render both full s0e00 mono files on Windows in one sequential
+  Aurora queue, blue for the first speaker and gold for the second. Verify
+  color, timing, alpha content, result files, source preservation and previews.
+
 ### Owner review of R16 and next work
 
 - [x] R17. The owner accepted both moving ribbon comparisons, scaled and
@@ -30,9 +39,8 @@ supersedes older status and next-task suggestions below.
   rerun passed 179 checks. Three symlink fixtures excluded on Windows passed
   in WSL. Native checks also confirmed case aliases and default vs explicit
   data roots contend, and a junction was refused without touching its target.
-- [ ] R18. Next visual direction after integration is a modern, slightly
-  futuristic ribbon. Compare a short, private motion study with an approved
-  style before deciding whether to implement a new production preset.
+- [x] R18. The owner approved the 12-second Ribbon Aurora study shown
+  alongside Ribbon Centered. Proceed with R19 and R20.
 
 ### Owner review of 2fc209d and automatic checks
 
