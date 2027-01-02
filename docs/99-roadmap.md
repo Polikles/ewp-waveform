@@ -11,13 +11,24 @@ supersedes older status and next-task suggestions below.
 
 ### Owner review of 2fc209d and automatic checks
 
+- [x] G28. The embedded test browser could not open JavaScript name prompts.
+  In-page naming now supports cancellation, overwrite checks and Unicode.
+  Confirmed profile replacement, plan copy, reload and cancel in the browser.
+  The profile selector uses a full row.
 - [x] R15. The owner likes the scaled and centered still previews. Retain
   both choices and the URL token. The moving-picture comparison is next.
-- [ ] G27. Check separate launches, cross-token rejection, fixed-port
-  collisions, independent roots and the limits of shared queue state.
-- [ ] QA10. Automate the functional review of G24–G26 locally, isolating
-  user data. Check plans, profiles, restart, history, reveal-button placement
-  and preservation. Reserve the owner's review for visible results.
+- [x] G27. Two Windows processes rejected each other's API tokens on reads
+  and writes and refused a port collision. Separate data roots retained
+  independent plans, results and profiles. Restart invalidated both old tokens.
+- [ ] G29. Guard a persistent data root against two simultaneous development
+  servers before offering concurrent launch. With two disposable plans and the
+  same root, each server accepted revision zero and the later write replaced
+  the first plan on disk. Keep separate roots for independent tests.
+- [x] QA10. Checked G24–G26 in an isolated browser workspace. Loaded two
+  plans, saved a third, switched and edited profiles, restored work after
+  refresh and cleared test history without changing either MOV. The second
+  reveal button kept identical bounds before, during and after a delayed
+  response. Explorer itself was simulated in this layout test.
 - [ ] R16. Render both mono recordings in both styles through the Windows
   CPU queue. Audit deliveries and prepare synchronized visual comparisons.
 
@@ -37,8 +48,8 @@ supersedes older status and next-task suggestions below.
   G24–G26 use the Transcripts named selector and explicit overwrite pattern.
   Controlled DOM tests cover save, reload, restore and reveal. A local HTTP test
   confirmed revision checks and state-only removal with two retained MOVs.
-  The in-app browser connection timed out. Check Explorer placement and actual
-  switching using the [short list](../Instructions/windows-queue-review.md).
+  QA10 supersedes the earlier browser timeout. Windows foreground behavior
+  remains separate from the position of the button inside the page.
 - [x] R9/R10. Operator approved the scaled crest shape in the two comparisons.
   The original preset still flattens peaks. See R11–R14 for the new trials.
 - [x] R11. Verify the last Windows outputs. Show the frame, drawing range,

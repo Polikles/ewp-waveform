@@ -16,6 +16,7 @@ class Element {
   close() { this.hidden = true; }
   showModal() { this.hidden = false; }
   focus() {}
+  select() {}
   reportValidity() { return true; }
   contains() { return true; }
   setAttribute(name, value) { this[name] = value; }
@@ -50,7 +51,7 @@ const context = {
   document: {documentElement: {}, getElementById: $, createElement: tag => new Element(tag), querySelectorAll: () => []},
   window: {location: {hash: "#test-token"}, setTimeout: (callback) => timers.push(callback), confirm: () => true,
     sessionStorage:{getItem:k => session.get(k), setItem:(k,v) => session.set(k,v)},
-    addEventListener: (name, fn) => { listeners[name] = fn; }, prompt: () => "Damian"},
+    addEventListener: (name, fn) => { listeners[name] = fn; }},
   fetch: async (path, options) => {
     requests.push({path, options});
     if (path === "/api/state" && pollFailure) throw new Error("controlled connection loss");
@@ -270,11 +271,29 @@ async function main() {
     assert.match($("formats").textContent, /MP4/);
     await $("defaults").querySelectorAll("button").find(b => b.className === "brand-1").fire("click");
     await $("save-profile").fire("click");
+    $("saved-name").value = "   ";
+    await $("name-form").fire("submit");
+    assert.equal($("name-error").hidden, false);
+    await $("cancel-name").fire("click");
+    assert.equal($("name-dialog").hidden, true);
+    assert.deepEqual(Object.keys(ws.editor.profiles), []);
+    await $("save-profile").fire("click");
+    assert.equal($("name-error").hidden, true);
+    $("saved-name").value = " Damian ";
+    await $("name-form").fire("submit");
     picked = [pickedAudio, pickedAudio];
     await $("add-files").fire("click");
     assert.equal(ws.editor.profiles.Damian.color, "#00AEEF");
     assert.equal(ws.editor.profiles.Damian.preview, true);
     $("preview").checked = false;
+    await $("save-profile").fire("click");
+    assert.equal($("saved-name").value, "Damian");
+    context.window.confirm = () => false;
+    await $("name-form").fire("submit");
+    assert.equal($("name-dialog").hidden, false);
+    assert.equal(ws.editor.profiles.Damian.preview, true);
+    await $("cancel-name").fire("click");
+    context.window.confirm = () => true;
     await $("profiles").fire("change");
     assert.equal($("preview").checked, true);
     assert.equal($("rows").querySelectorAll("small").filter(n => !n.hidden).length, 2);
@@ -288,6 +307,9 @@ async function main() {
     assert.match($("duplicates").textContent, /1$/);
     assert.match($("storage").textContent, /85.9 GB/);
     await $("save-plan").fire("click");
+    $("saved-name").value = "Damian";
+    await $("name-form").fire("submit");
+    assert.equal($("name-dialog").hidden, true);
     await $("new-plan").fire("click");
     assert.equal(ws.editor.queued.length, 0);
     assert.equal(ws.editor.plans.Damian.queued.length, 2);

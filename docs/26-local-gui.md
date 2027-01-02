@@ -22,13 +22,31 @@ fetch checks for file browsing, Explorer and writes. The initial HTTP request
 omits the fragment. Treat browser history and the printed URL as private. This
 does not isolate a compromised Windows account. I recommend automatic opening.
 
+### Sesje lokalne · Local sessions
+
+Dwie karty jednego serwera korzystają z tej samej kolejki. Po ponownym
+uruchomieniu serwera użyj nowego adresu z tokenem. Do równoległych testów
+z kodu źródłowego każdemu procesowi przypisz inny port, osobny katalog
+danych i osobne miejsce na wyniki. Dwa serwery ze wspólnym katalogiem
+danych mogą nadpisać sobie plany i historię. Oba obciążają ten sam procesor
+i mogą zająć miejsce na tym samym dysku.
+
+Two tabs of one server share the queue. Open the fresh URL after a restart.
+For independent checkout tests give each process a different port, its own
+data root and a separate output destination. Two servers sharing one data
+root can overwrite each other's plans and history. They share CPU capacity
+and may consume free space on the same volume. Installed launch protections
+still apply.
+
 ### Plany, profile i historia · Plans, profiles and history
 
 **Zapisz jako…** zapisuje pod nazwą kopię szkicu, tabeli, folderu i ustawień.
 **Wczytaj** przywraca kopię do edycji. Jeśli folder już istnieje, wybierz nowy.
 **Nowa kolejka** czyści szkic, tabelę i wybór folderu. **Usuń plan** zapomina
 tylko zapisany plan. Wybierz profil, zmień ustawienia i zapisz pod tą samą nazwą
-albo nową. Profil obejmuje styl, kolor, rezerwę, ruch w ciszy i opcję MP4.
+albo nową. Wpisz nazwę w oknie programu i wybierz **Zapisz**. Zastąpienie
+istniejącej pozycji wymaga potwierdzenia. Profil obejmuje styl, kolor, rezerwę,
+ruch w ciszy i opcję MP4.
 W wynikach usuń wybraną kolejkę z historii lub wyczyść wszystkie wpisy,
 również przerwane i błędne. Pliki, plany i profile pozostają na dysku.
 
@@ -36,7 +54,8 @@ również przerwane i błędne. Pliki, plany i profile pozostają na dysku.
 and settings. **Load** restores a plan for editing. Choose a new destination
 if the original already exists. **New queue** clears the working selections
 and resets the destination. **Delete plan** forgets only the saved plan.
-Select, edit and save a profile under the same or a new name. Profiles store
+Select, edit and save a profile under the same or a new name. Enter the name
+in the app and choose **Save**. Replacing an entry requires confirmation. Profiles store
 style, color, reserve, quiet motion and MP4. Older profiles change style and
 color only. Results allow removal of one batch or the whole history, including
 failed and interrupted runs. This preserves files, plans and profiles.

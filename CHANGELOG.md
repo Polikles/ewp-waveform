@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Name profiles and queue plans in the app even when the browser blocks
+  JavaScript prompts. Give the profile selector a full row.
+
 - Add opt-in scaled and center-weighted ribbons with linear visual gain,
   reduced vertical margins and verified CPU ribbon-lut finishing in the GUI.
 

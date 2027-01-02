@@ -207,17 +207,38 @@
     }
     drawProfiles();
   });
-  $("save-profile").addEventListener("click", () => {
+  function openNameDialog(kind) {
     if (!hex.test(colorOf(defaults))) return $("render-form").reportValidity();
-    const name = window.prompt(t("Nazwa profilu (do 80 znaków)", "Profile name (up to 80 characters)"), currentProfile)?.trim();
-    if (!name) return;
-    if (name.length > 80) return showError("error", t("Nazwa jest za długa.", "Name too long."));
-    if (profiles.has(name) && !window.confirm(t("Zastąpić zapisany profil?", "Replace saved profile?"))) return;
     if (!$("render-form").reportValidity()) return;
-    profiles.set(name, {...defaults, ...settings()});
-    currentProfile = name;
-    drawProfiles();
-    changed();
+    $("name-form").dataset.kind = kind;
+    $("name-title").textContent = kind === "profile" ? t("Nazwa profilu", "Profile name") : t("Nazwa kolejki", "Queue name");
+    $("saved-name").value = kind === "profile" ? currentProfile : $("plans").value;
+    showError("name-error", "");
+    $("name-dialog").showModal();
+    $("saved-name").select();
+  }
+  $("save-profile").addEventListener("click", () => openNameDialog("profile"));
+  $("save-plan").addEventListener("click", () => openNameDialog("plan"));
+  $("cancel-name").addEventListener("click", () => $("name-dialog").close());
+  $("name-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const name = $("saved-name").value.trim();
+    if (!name || name.length > 80) {
+      showError("name-error", t("Podaj nazwę do 80 znaków.", "Enter a name of up to 80 characters."));
+      return;
+    }
+    if ($("name-form").dataset.kind === "profile") {
+      if (profiles.has(name) && !window.confirm(t("Zastąpić zapisany profil?", "Replace saved profile?"))) return;
+      profiles.set(name, {...defaults, ...settings()});
+      currentProfile = name;
+      drawProfiles();
+    } else {
+      if (plans.has(name) && !window.confirm(t("Zastąpić plan?", "Overwrite plan?"))) return;
+      plans.set(name, JSON.parse(JSON.stringify(planData())));
+      drawPlans(name);
+    }
+    $("name-dialog").close();
+    await changed();
   });
   $("delete-profile").addEventListener("click", () => {
     if (!currentProfile || !window.confirm(t("Usunąć wybrany profil?", "Delete selected profile?"))) return;
@@ -238,16 +259,6 @@
     planControls();
   }
   $("plans").addEventListener("change", planControls);
-  $("save-plan").addEventListener("click", async () => {
-    if (!$("render-form").reportValidity()) return;
-    const name = window.prompt(t("Nazwa kolejki", "Queue name"), $("plans").value)?.trim();
-    if (!name) return;
-    if (name.length > 80) return showError("error", t("Nazwa jest za długa.", "Name too long."));
-    if (plans.has(name) && !window.confirm(t("Zastąpić plan?", "Overwrite plan?"))) return;
-    plans.set(name, JSON.parse(JSON.stringify(planData())));
-    drawPlans(name);
-    await changed();
-  });
   $("delete-plan").addEventListener("click", () => {
     if (!window.confirm(t("Usunąć zapisany plan? Pliki pozostaną na dysku.", "Delete saved plan? Files will stay on disk."))) return;
     plans.delete($("plans").value);

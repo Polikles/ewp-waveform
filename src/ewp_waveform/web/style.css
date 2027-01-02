@@ -97,7 +97,11 @@ th { position:sticky; top:0; background:var(--inset); color:var(--soft) }
 td,th { padding:9px; border-bottom:1px solid var(--line); overflow-wrap:anywhere }
 td:nth-child(4) { white-space:nowrap; font-family:Consolas,monospace }
 td input[type=color] { width:29px; min-height:27px; padding:2px; margin-right:6px; vertical-align:middle; cursor:default; opacity:1 }
-#profiles { flex:1; width:auto }
+.profile-controls { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px }
+#profiles { grid-column:1/-1; width:100% }
+#name-dialog { max-width:410px }
+#name-form { display:grid; gap:12px }
+#name-form .toolbar { justify-content:flex-end; padding:0; border:0 }
 .manage { display:flex; flex-wrap:wrap; align-items:center; gap:9px }
 #plans { flex:1 1 175px; min-width:0 }
 #working[hidden] { display:flex !important; visibility:hidden }

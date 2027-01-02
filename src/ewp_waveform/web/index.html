@@ -97,7 +97,7 @@
         <aside>
           <section class="panel box">
             <h2 data-en="New file defaults">Ustawienia nowych plików</h2>
-            <div class="split">
+            <div class="profile-controls">
               <select id="profiles" aria-label="Profile / Profiles"></select>
               <button type="button" id="save-profile" data-en="Save profile">Zapisz profil</button>
               <button type="button" id="delete-profile" class="link danger" data-en="Delete">Usuń</button>
@@ -130,6 +130,17 @@
       </fieldset>
     </form>
   </main>
+  <dialog id="name-dialog" aria-labelledby="name-title">
+    <form id="name-form">
+      <h2><label id="name-title" for="saved-name"></label></h2>
+      <input id="saved-name" type="text" maxlength="80" autocomplete="off" required aria-describedby="name-error">
+      <p class="error" role="alert" id="name-error" hidden></p>
+      <div class="toolbar">
+        <button type="button" id="cancel-name" data-en="Cancel">Anuluj</button>
+        <button type="submit" class="primary" data-en="Save">Zapisz</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="browser" aria-labelledby="browser-title">
     <div class="split">
       <h2 id="browser-title"></h2>

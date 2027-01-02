@@ -48,6 +48,41 @@ def request(
         connection.close()
 
 
+def test_independent_servers_reject_cross_tokens_and_keep_distinct_plans(tmp_path: Path) -> None:
+    roots = [tmp_path / name for name in ("left", "right")]
+    for root in roots:
+        (root / "output").mkdir(parents=True)
+    with (
+        gui.create_server(LocalGUIController(data_root=roots[0]), port=0) as a,
+        gui.create_server(LocalGUIController(data_root=roots[1]), port=0) as b,
+    ):
+        assert a.server_port != b.server_port
+        assert a.token != b.token
+        threads = [Thread(target=s.serve_forever, daemon=True) for s in (a, b)]
+        for thread in threads:
+            thread.start()
+        try:
+            for own, other, name in ((a, b, "left"), (b, a, "right")):
+                body = json.dumps({"revision": 0, "editor": {"plans": {name: {}}}}).encode()
+                headers = {"Content-Type": "application/json"}
+                wrong = {**headers, "X-Waveform-Token": other.token}
+                assert request(own, "/api/workspace", headers=wrong)[0] == 403
+                for selected, code in ((wrong, 403), (headers, 200)):
+                    status, _, _ = request(
+                        own, "/api/workspace", headers=selected, method="POST", body=body,
+                    )
+                    assert status == code
+        finally:
+            for instance in (a, b):
+                instance.shutdown()
+            for thread in threads:
+                thread.join(5)
+    for root in roots:
+        saved = LocalGUIController(data_root=root).workspace()
+        assert saved["revision"] == 1
+        assert list(saved["editor"]["plans"]) == [root.name]
+
+
 def test_loopback_token_no_cors_and_snapshot(server: gui.LocalGUIServer) -> None:
     assert server.server_address[0] == "127.0.0.1"
     status, headers, body = request(server)
