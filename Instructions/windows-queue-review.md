@@ -1,6 +1,32 @@
-# EwP Waveform · 4b473c4
+# EwP Waveform · G24–G28 / R16
 
-## PL · Próba na krótkich nagraniach
+## PL · Ocena wizualna
+
+W przeglądarce i przez API sprawdziłem zapis, przełączanie planów, historię
+i położenie przycisku. Do oceny wyglądu przygotowałem dwa nieme filmy.
+
+- **Porownanie.mp4** pokazuje te same pięć fragmentów w obu stylach.
+  U góry jest wersja skalowana, na dole środkowa. Porównaj ruch na brzegach,
+  wysokość obu głosów i zachowanie w pauzach.
+- **Szczyty.mp4** pokazuje pełne kadry wstążek bez zmiany skali.
+  W każdym ujęciu obraz zatrzymuje się na dwie sekundy, żeby ułatwić ocenę
+  kształtu i odstępu od ramki. Oryginały MOV mają ciągły ruch.
+
+## EN · Visual review
+
+I checked saving, switching plans, history and button position in the browser
+and through the API. Two silent clips are ready for visual review.
+
+- **Porownanie.mp4** shows the same five excerpts in both styles, scaled above
+  and centered below. Compare edge motion, speaker heights and pauses.
+- **Szczyty.mp4** preserves the original ribbon dimensions. Each shot pauses
+  for two seconds to show the peak shape and frame margin. The MOV masters
+  play continuously.
+
+<details>
+<summary>Scenariusz regresji dla testera · Regression scenario for testers</summary>
+
+## PL · Kolejka testowa
 
 1. **G26.** Ustaw „Refined Ribbon · skalowany”, kolor, ruch w ciszy,
    MP4 i rezerwę. Zapisz profil, zmień ustawienia i nadpisz go. Wybierz inny
@@ -18,7 +44,7 @@
    przykład. Sprawdź pliki w folderze, pozostałą historię, plany i profile.
    Pełne czyszczenie testuj tylko na zbędnej historii.
 
-## EN · Short recording test
+## EN · Test queue
 
 1. **G26.** Choose Refined Ribbon · scaled, color, quiet motion, MP4 and reserve.
    Save, edit and overwrite a profile. Switch profiles and check all five values.
@@ -32,3 +58,5 @@
    in place. A brief status appears above it and clears on success.
 5. **G25.** Remove one test entry, including a failed run if available. Check the
    files, other history, plans and profiles. Only clear disposable history.
+
+</details>

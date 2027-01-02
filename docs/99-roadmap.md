@@ -16,7 +16,7 @@ supersedes older status and next-task suggestions below.
   Confirmed profile replacement, plan copy, reload and cancel in the browser.
   The profile selector uses a full row.
 - [x] R15. The owner likes the scaled and centered still previews. Retain
-  both choices and the URL token. The moving-picture comparison is next.
+  both choices and the URL token. See R16 for the motion comparison.
 - [x] G27. Two Windows processes rejected each other's API tokens on reads
   and writes and refused a port collision. Separate data roots retained
   independent plans, results and profiles. Restart invalidated both old tokens.
@@ -29,8 +29,19 @@ supersedes older status and next-task suggestions below.
   refresh and cleared test history without changing either MOV. The second
   reveal button kept identical bounds before, during and after a delayed
   response. Explorer itself was simulated in this layout test.
-- [ ] R16. Render both mono recordings in both styles through the Windows
-  CPU queue. Audit deliveries and prepare synchronized visual comparisons.
+  Windows passed 144 focused tests including the Node harness. Three other
+  fixtures failed to create symlinks (WinError 1314). They passed in WSL,
+  where make check passed Ruff, mypy and 3,091 tests with 54 skips.
+- [x] R16. Rendered both full mono recordings in both styles on Windows
+  through independent CPU queues at 2fc209d. All four 1400 × 280 ProRes 4444
+  masters and silent MP4 copies have 23,741 evenly timed frames at 60 fps.
+  All result files passed schema validation. Source hashes stayed unchanged.
+  The first and last alpha rows were transparent in all 94,964 MOV frames.
+  Minimum top margins to the core (alpha ≥ 190 of 255) were 37/27 px scaled
+  and 33/27 px centered. The median of the larger of the two outer peaks
+  (outer 20% per side) fell from 29 to 10 px for both recordings on frames
+  reaching 15 px or more. Retain the masters, a synchronized 50 s comparison
+  and a 24 s native-size peak comparison with holds outside Git.
 
 ### Owner review of a6254e5 and next steps
 
@@ -73,7 +84,8 @@ supersedes older status and next-task suggestions below.
 - [ ] R14. Assess full-style motion and margins, especially centered edges,
   extreme transients and quiet sections. Check whether a shared episode
   adjustment is needed for tracks that miss the target due to peak headroom.
-  Full-length new masters, operator approval and independent review remain open.
+  R16 delivered full-length masters. Motion approval and independent review
+  remain open.
 - [x] RES1. Prepare private Markdown and PDF instructions outside Git covering
   audio selection, template and transparent MOV placement in Resolve Studio,
   scale, alpha, synchronization, export and verification. Inspect available
