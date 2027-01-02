@@ -355,6 +355,38 @@
   "allOf": [
     {
       "if": {
+        "required": ["signal"],
+        "properties": {
+          "signal": {
+            "anyOf": [
+              {"required": ["center_weighted"]},
+              {
+                "required": ["normalization"],
+                "properties": {
+                  "normalization": {"properties": {"mode": {"const": "reference"}}}
+                }
+              }
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "signal": {
+            "required": ["fixed_axis_profile", "normalization"],
+            "properties": {
+              "fixed_axis_profile": {"const": "filled-ribbon-v2"},
+              "normalization": {
+                "required": ["soft_clip"],
+                "properties": {"mode": {"const": "reference"}, "soft_clip": {"const": false}}
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
         "properties": {
           "signal": {
             "required": [
@@ -514,6 +546,10 @@
           "signal": {
             "additionalProperties": false,
             "properties": {
+              "center_weighted": {
+                "type": "boolean",
+                "description": "Concentrate reference ribbon activity around the center."
+              },
               "fixed_axis_profile": {
                 "description": "Opt-in stationary center-out filled ribbon visual bundle, not a performance setting.",
                 "enum": [
@@ -553,6 +589,7 @@
                   "mode": {
                     "enum": [
                       "auto",
+                      "reference",
                       "none"
                     ]
                   },

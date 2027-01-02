@@ -55,8 +55,9 @@ No restore schedules work. Active renders lock editing and history removal.
    field and reset arrow. Reset restores the selected preset's color.
 3. Use the six EwP Brand® swatches or any custom color. Save named style and
    color profiles in the defaults panel. A quiet-motion setting of zero keeps
-   the approved preset. An optional 1–15% visual floor affects baseline entries
-   only, including during digital silence. The audio is never modified.
+   the preset. The optional 1–15% visual floor applies to the baseline and both
+   reference ribbons. Select **Refined Ribbon · scaled** or **Ribbon Centered**
+   to try [linear height matching](11-normalization.md#reference-ribbons).
 4. Order the draft with the arrows and choose **Add to queue**. Check the
    table. Identical path, style and effective color combinations render once.
    Add further groups or move the table back to the draft to edit it.
@@ -82,7 +83,9 @@ No restore schedules work. Active renders lock editing and history removal.
 3. Możesz upuścić pliki z jednego folderu na panel nagrań. Przeglądarka ukrywa
    ścieżki, więc potwierdź folder. Wybierz kolor z palety EwP Brand® lub własny.
    **Zapisz profil** zapamiętuje domyślny styl i kolor. Dla wzorca Refined Ribbon
-   możesz ustawić lekki ruch w ciszy w zakresie 1–15%. Zero zachowuje wzorzec.
+   i obu nowych wstążek możesz ustawić lekki ruch w ciszy w zakresie 1–15%.
+   Zero zachowuje ustawienie stylu. Do prób z wyższymi szczytami wybierz
+   **Refined Ribbon · skalowany** albo **Ribbon Centered · środek**.
 4. Ułóż pliki strzałkami i kliknij **Dodaj do kolejki**. Sprawdź tabelę.
    Identyczne połączenie ścieżki, stylu i koloru jest renderowane tylko raz.
    Możesz dodać następną grupę lub wybrać **Edytuj kolejkę**.
@@ -207,7 +210,8 @@ the CLI and unversioned API layouts stay unchanged.
   and a background worker; renderer logic remains in the existing application.
 - Both adapters dispatch typed entries through the same sequential CPU queue.
   GUI baseline entries retain the saved ProRes 4444 / ribbon-lut recipe even
-  within a mixed queue. Other GUI entries use the serial non-LUT default.
+  within a mixed queue. The two opt-in reference ribbons also use the serial
+  CPU LUT path. Other GUI entries use the serial non-LUT default.
   An explicit color uses the existing `--waveform-color` override on a private
   copy. Publication readback checks the requested color. Preset files, CLI
   `--audio` and explicit `--job` behavior are unchanged.

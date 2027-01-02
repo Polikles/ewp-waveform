@@ -49,7 +49,32 @@ audio
 
 ## Soft clipping
 
-Required in the custom visualization pipeline. Exact curve/threshold remains a benchmark target.
+Preserve the saved auto curve for existing presets. The two opt-in reference
+ribbons require explicit `soft_clip = false` so crest ratios stay intact.
+
+### Reference ribbons
+
+`ribbon-scaled` and `ribbon-centered` use the same project-independent target.
+I measure each full requested interval after spatial filtering and temporal
+smoothing at the actual overscanned width. I exclude frames below 5% of the
+track's maximum from the nearest-rank 75th percentile of frame maxima. One
+gain applies to every speech column and frame. It is the smaller of 0.46
+divided by that percentile and 0.99 divided by the maximum. Silence retains
+unity gain. An optional idle floor is added after calibration. No source audio
+is changed. The result records the gain, target, measured maximum and reciprocal
+gain as the normalization divisor (`peak`).
+
+This matches ordinary active heights across speakers without depending on
+queue order, other episodes or the success of another render. An unusually
+large crest can reduce one track's typical level. There is no joint analysis
+or loudness measurement in LUFS. A future project pass could lower the target
+for all siblings when one track needs additional headroom.
+
+`center_weighted = true` multiplies the original carrier by a symmetric
+Gaussian envelope with a 23% floor and a standard deviation of 20 slots.
+Both trials use medium glow and full usable amplitude. At 1400 × 280 the
+core limit is 114 px from the axis with 26 px on each side for glow. The
+saved production preset remains at 74 px with 66 px per side.
 
 ## Modes
 

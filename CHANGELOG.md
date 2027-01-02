@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add opt-in scaled and center-weighted ribbons with linear visual gain,
+  reduced vertical margins and verified CPU ribbon-lut finishing in the GUI.
+
 - Save and restore named queue plans and render settings. Remove one batch or
   clear history without deleting files. Keep Explorer buttons in place.
 

@@ -54,6 +54,8 @@ ROOT = resource_root()
 DRIVER = ROOT / "scripts/render_refined_ribbon.py"
 PRESET = ROOT / "presets/iuris-ribbon-refined-production.toml"
 PERFORMANCE = ROOT / "performance/ribbon-lut.toml"
+GUI_RIBBONS = {str((ROOT / "presets" / f"ribbon-{kind}.toml").resolve())
+               for kind in ("scaled", "centered")}
 CONFIG = ROOT / "examples/production/refined-ribbon.toml"
 PREPARATIONS = Path.home() / ".local/state/ewp-portable-experiments"
 GIB = 1024**3
@@ -139,6 +141,7 @@ def performance_text(media: Path, performance: Path | None = PERFORMANCE) -> str
 
 def job_settings(
     preset: str, performance: str, media: Path, color: str | None = None,
+    idle_activity: float | None = None,
 ) -> dict[str, Any]:
     """Resolve explicit jobs in the prepared interpreter, not the stdlib bootstrap."""
     from ewp_waveform.config.load import load_preset, resolve_named_toml
@@ -149,7 +152,7 @@ def job_settings(
         lambda: resolve_named_toml(preset, builtin_presets_dir())
     ).resolve()
     visual = _selection_load(lambda: apply_public_appearance(
-        load_preset(str(preset_path)), waveform_color=color,
+        load_preset(str(preset_path)), waveform_color=color, idle_activity=idle_activity,
     ))
     performance_path = (
         _selection_load(
@@ -447,6 +450,8 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
         for name, path in (("ffmpeg", ffmpeg), ("ffprobe", ffprobe)):
             command([str(path), "-version"], evidence / (name + "-version"), 30)
         requested_preset = getattr(args, "job_preset", None)
+        idle = (getattr(args, "gui_idle_percent", 0)
+                if requested_preset is None or requested_preset in GUI_RIBBONS else 0)
         color = getattr(args, "waveform_color", None)
         settings: dict[str, Any] | None = None
         if requested_preset is not None:
@@ -458,7 +463,8 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
                         args.preset_reference,
                         args.performance_reference or "",
                         str(media),
-                        *([color] if color else []),
+                        *([color or ""] if color or idle else []),
+                        *([str(idle / 100)] if idle else []),
                     ],
                     evidence / "settings",
                     120,
@@ -488,7 +494,6 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
         )
         if color:
             render_argv.extend(("--waveform-color", color))
-        idle = getattr(args, "gui_idle_percent", 0) if requested_preset is None else 0
         if idle:
             render_argv.extend(("--idle-activity", str(idle / 100)))
         save(
@@ -688,11 +693,12 @@ def main(argv: list[str] | None = None, *, observer: Observer | None = None) -> 
             )
         )
         return 0
-    if len(args_list) in (4, 5) and args_list[0] == "--_settings":
+    if len(args_list) in (4, 5, 6) and args_list[0] == "--_settings":
         try:
             settings = job_settings(
                 args_list[1], args_list[2], Path(args_list[3]),
-                args_list[4] if len(args_list) == 5 else None,
+                args_list[4] if len(args_list) >= 5 and args_list[4] else None,
+                float(args_list[5]) if len(args_list) == 6 else None,
             )
         except SelectionError as exc:
             print(
@@ -773,8 +779,10 @@ def run_queue(
             job_args.job_preset = preset
             job_args.waveform_color = entry.color
             job_args.preset_reference = _config_reference(preset) if preset is not None else None
+            if getattr(args, "gui_frames", False) and preset in GUI_RIBBONS:
+                job_args.performance = str(PERFORMANCE)
             job_args.performance_reference = (
-                _config_reference(args.performance) if args.performance else None
+                _config_reference(job_args.performance) if job_args.performance else None
             )
             media, evidence = output_root, evidence_root
             if separate:

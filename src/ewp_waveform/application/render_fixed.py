@@ -34,6 +34,7 @@ from ewp_waveform.visual.bars import BarStyle
 from ewp_waveform.visual.mapping import (
     CenterOutMapping,
     MovingMouthMapping,
+    ReferenceRibbonMapping,
     RefinedRibbonMapping,
 )
 from ewp_waveform.visual.models import VisualField
@@ -704,6 +705,38 @@ def _ribbon_baseline(columns: list[float], preset: VisualPreset, glow: float) ->
     return [max(value, floor) for value in columns]
 
 
+def _field_rows(
+    hooks: FixedHooks, sequence: AnalysisSequence, mapping: CenterOutMapping,
+    count: int, draw_w: int, spatial_sigma: float, filt: str, alpha: float,
+    peak: float | None, soft_clip: bool,
+) -> Iterator[list[float]]:
+    """Share the exact scan, serial and worker inputs, including overscan."""
+    previous: list[float] | None = None
+    for i in range(count):
+        field = mapping.apply_at(sequence, i)
+        raw = hooks.field_to_columns(field, draw_w)
+        raw = hooks.apply_spectrum_spatial(raw, sigma=spatial_sigma, kind=filt)
+        if isinstance(mapping, ReferenceRibbonMapping):
+            previous = hooks.blend_columns(previous, raw, alpha)
+            if peak is None:
+                # Measure speech without the decorative idle floor.
+                yield previous
+                continue
+            scaled = [v / peak for v in previous]
+            if mapping.idle_activity > 0:
+                idle = hooks.field_to_columns(mapping.idle_at(i), draw_w)
+                scaled = [max(a, b) for a, b in zip(scaled, idle, strict=True)]
+            yield scaled
+            continue
+        if peak is not None and peak > 0.0:
+            raw = hooks.normalize_bins(raw, peak=peak, soft_clip=soft_clip)
+        if isinstance(mapping, RefinedRibbonMapping) and mapping.idle_activity > 0.0:
+            idle = hooks.field_to_columns(mapping.idle_at(i), draw_w)
+            raw = [max(a, b) for a, b in zip(raw, idle, strict=True)]
+        previous = hooks.blend_columns(previous, raw, alpha)
+        yield previous
+
+
 def iter_field_frames(
     hooks: FixedHooks,
     sequence: AnalysisSequence,
@@ -730,7 +763,6 @@ def iter_field_frames(
     draw_h = height + 2 * pad
     alpha = hooks.ema_alpha(fps, tau_seconds)
     filt = hooks._spectrum_spatial_filter(spatial_filter)
-    previous: list[float] | None = None
     resolved = plan or hooks.resolve_render_plan(
         preset,
         layout="field_center_out",
@@ -742,18 +774,12 @@ def iter_field_frames(
     if preset.signal.get("fixed_axis_profile") == REFINED_RIBBON:
         center = False
     count = min(n_frames, len(sequence))
-    for i in range(count):
+    fields = _field_rows(
+        hooks, sequence, mapping, count, draw_w, spatial_sigma, filt, alpha, peak, soft_clip,
+    )
+    for _ in range(count):
         t0 = hooks.time.perf_counter()
-        field = mapping.apply_at(sequence, i)
-        raw = hooks.field_to_columns(field, draw_w)
-        raw = hooks.apply_spectrum_spatial(raw, sigma=spatial_sigma, kind=filt)
-        if peak is not None and peak > 0.0:
-            raw = hooks.normalize_bins(raw, peak=peak, soft_clip=soft_clip)
-        if isinstance(mapping, RefinedRibbonMapping) and mapping.idle_activity > 0.0:
-            idle = hooks.field_to_columns(mapping.idle_at(i), draw_w)
-            raw = [max(a, b) for a, b in zip(raw, idle, strict=True)]
-        blended = hooks.blend_columns(previous, raw, alpha)
-        previous = blended
+        blended = next(fields)
         t1 = hooks.time.perf_counter()
         frame = hooks.raster_field_columns(
             _ribbon_baseline(blended, preset, glow),
@@ -883,21 +909,14 @@ def _precompute_field_columns(
 ) -> list[list[float]]:
     alpha = hooks.ema_alpha(fps, tau_seconds)
     filt = hooks._spectrum_spatial_filter(spatial_filter)
-    previous: list[float] | None = None
     rows: list[list[float]] = []
     count = min(n_frames, len(sequence))
-    for i in range(count):
+    fields = _field_rows(
+        hooks, sequence, mapping, count, draw_w, spatial_sigma, filt, alpha, peak, soft_clip,
+    )
+    for _ in range(count):
         t0 = hooks.time.perf_counter()
-        field = mapping.apply_at(sequence, i)
-        raw = hooks.field_to_columns(field, draw_w)
-        raw = hooks.apply_spectrum_spatial(raw, sigma=spatial_sigma, kind=filt)
-        if peak is not None and peak > 0.0:
-            raw = hooks.normalize_bins(raw, peak=peak, soft_clip=soft_clip)
-        if isinstance(mapping, RefinedRibbonMapping) and mapping.idle_activity > 0.0:
-            idle = hooks.field_to_columns(mapping.idle_at(i), draw_w)
-            raw = [max(a, b) for a, b in zip(raw, idle, strict=True)]
-        blended = hooks.blend_columns(previous, raw, alpha)
-        previous = blended
+        blended = next(fields)
         if phases is not None:
             phases.add("visual_field", hooks.time.perf_counter() - t0)
         rows.append(blended)
@@ -1115,7 +1134,10 @@ def run_fixed_pipeline(
             mapping: CenterOutMapping
             if appearance.motion is not None:
                 amount, idle, motion_rate, seed = appearance.motion
-                mapping = RefinedRibbonMapping(
+                ribbon_class = (
+                    ReferenceRibbonMapping if norm_mode == "reference" else RefinedRibbonMapping
+                )
+                mapping = ribbon_class(
                     n_bands=field_bands,
                     detail_level=appearance.detail_level or "balanced",
                     fps=job.fps,
@@ -1124,6 +1146,7 @@ def run_fixed_pipeline(
                     noise_rate=motion_rate,
                     noise_seed=seed,
                     audio_start_seconds=clip_start,
+                    center_weighted=bool(appearance.reference_centered),
                 )
             elif appearance.profile == MOVING_MOUTH:
                 mapping = MovingMouthMapping(
@@ -1181,7 +1204,23 @@ def run_fixed_pipeline(
                         compress=compress,
                     )
                 hooks.store_analysis_cache(cache_digest, sequence, span)
-            if norm_mode != "none":
+            if isinstance(mapping, ReferenceRibbonMapping):
+                note("measuring full smoothed ribbon")
+                with clock.span("peak_scan"):
+                    rows = _field_rows(
+                        hooks, sequence, mapping, min(expected_frames, len(sequence)),
+                        preset.canvas.width + 2 * hooks.glow_overscan(glow), spatial_sigma,
+                        hooks._spectrum_spatial_filter(spatial_filter),
+                        hooks.ema_alpha(job.fps, tau), None, False,
+                    )
+                    heights = [max(row) for row in rows]
+                    gain = mapping.gain(heights)
+                    peak = 1 / gain
+                    normalization.update(
+                        gain=gain, measured_max=max(heights, default=0.0),
+                        target=mapping.TARGET, center_weighted=appearance.reference_centered,
+                    )
+            elif norm_mode != "none":
                 note("spectrum peak scan")
                 with clock.span("peak_scan"):
                     peak = hooks._visual_field_peak(

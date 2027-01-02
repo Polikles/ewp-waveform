@@ -153,6 +153,17 @@ def validate_refined_data(data: Any) -> Any:
             raise ValueError("noise_seed must be an integer in [0, 2147483647]")
     if "detail_level" in signal and profile not in CONFIGURABLE_RIBBON_PROFILES:
         raise ValueError("signal.detail_level requires filled-ribbon-v2")
+    normalization = signal.get("normalization")
+    reference = isinstance(normalization, dict) and normalization.get("mode") == "reference"
+    if "center_weighted" in signal and (
+        not reference or not isinstance(signal["center_weighted"], bool)
+    ):
+        raise ValueError("center_weighted requires reference normalization and a boolean")
+    if reference and (
+        profile != REFINED_RIBBON or not isinstance(normalization, dict)
+        or normalization.get("soft_clip") is not False
+    ):
+        raise ValueError("reference requires filled-ribbon-v2 and explicit soft_clip=false")
     if profile not in CONFIGURABLE_RIBBON_PROFILES:
         return data
     _keys(
@@ -194,6 +205,7 @@ def validate_refined_data(data: Any) -> Any:
             "scale",
             "smoothing",
             "normalization",
+            "center_weighted",
             "frequency",
             *MOTION_DEFAULTS,
         },
@@ -223,10 +235,10 @@ def validate_refined_data(data: Any) -> Any:
     _number(signal.get("smoothing", 0.0), "signal.smoothing", 0.0, 0.5)
     norm = signal.get("normalization", {})
     _keys(norm, {"mode", "soft_clip"}, "signal.normalization")
-    if norm.get("mode") not in ("auto", "none") or not isinstance(
+    if norm.get("mode") not in ("auto", "none", "reference") or not isinstance(
         norm.get("soft_clip", False), bool
     ):
-        raise ValueError("ribbon normalization supports auto/none and boolean soft_clip")
+        raise ValueError("ribbon normalization supports auto/none/reference and boolean soft_clip")
     freq = signal.get("frequency", {})
     _keys(freq, {"range", "fmin_hz", "fmax_hz"}, "signal.frequency")
     if freq.get("range", "auto") != "auto":

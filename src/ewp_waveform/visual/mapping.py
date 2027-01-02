@@ -272,6 +272,7 @@ class RefinedRibbonMapping(CenterOutMapping):
         noise_rate: float = 0.8,
         noise_seed: int = 0,
         audio_start_seconds: float = 0.0,
+        center_weighted: bool = False,
     ) -> None:
         super().__init__(n_slots=129, n_bands=n_bands)
         self.fps = max(1.0, float(fps))
@@ -303,6 +304,11 @@ class RefinedRibbonMapping(CenterOutMapping):
             * math.exp(-0.5 * ((i - self.center) / 48.0) ** 2)
             for i in range(self.n_slots)
         )
+        if center_weighted:
+            self.carrier = tuple(
+                v * (0.23 + 0.77 * math.exp(-0.5 * ((i - self.center) / 20) ** 2))
+                for i, v in enumerate(self.carrier)
+            )
 
     def _texture(self, frame: AnalysisFrame) -> tuple[float, ...]:
         src = frame.bands[: self.n_bands]
@@ -435,3 +441,18 @@ def apply_static_weights(bands: Sequence[float], weights: Sequence[Sequence[floa
             acc += row[j] * src[j]
         amplitudes[i] = max(0.0, acc)
     return VisualField.from_amplitudes(amplitudes)
+
+
+class ReferenceRibbonMapping(RefinedRibbonMapping):
+    """Use one common speech target, with enough space for each track's tallest peak."""
+
+    TARGET = 0.46
+
+    @classmethod
+    def gain(cls, heights: Sequence[float]) -> float:
+        high = max(heights, default=0.0)
+        if high <= 1e-12:
+            return 1.0
+        active = sorted(h for h in heights if h >= high * 0.05)
+        typical = active[(3 * len(active) - 1) // 4]
+        return min(cls.TARGET / typical, 0.99 / high)

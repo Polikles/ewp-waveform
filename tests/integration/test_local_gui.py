@@ -23,6 +23,34 @@ from tests.integration.test_production_queue import frozen_tree
 from tests.integration.test_production_render_cli import write_mono
 
 
+def test_reference_gui_ribbons(tmp_path: Path) -> None:
+    root = tmp_path / "output"
+    jobs = []
+    for i, name in enumerate(("ribbon-scaled", "ribbon-centered")):
+        audio = tmp_path / f"episode-{i}.wav"
+        write_mono(audio, frequency=330)
+        jobs.append({"preset": name, "audio": str(audio)})
+    controller = LocalGUIController()
+    controller.save_editor({"revision": 0, "editor": {
+        "output": str(root), "queued": jobs, "idle_percent": 2, "preview": True,
+    }})
+    controller.start({"jobs": jobs, "output_root": str(root), "revision": 1})
+    with pytest.raises(RuntimeError):
+        controller.clear_results({"revision": 2, "index": None})
+    controller.wait(120)
+    for job in controller.snapshot()["jobs"]:
+        assert job["state"] == "SUCCEEDED", job
+        result = json.loads(Path(job["result_json"]).read_bytes())
+        assert not result_payload_errors(result)
+        assert result["normalization"]["mode"] == "reference"
+        assert result["normalization"]["soft_clip"] is False
+        assert result["normalization"]["gain"] > 0
+        assert result["performance"]["extras"]["ribbon_finish_lut"]["qualification"]["passed"]
+        assert result["resolved_visual_config"]["fixed_axis_recipe"]["idle_activity"] == .02
+        assert Path(job["preview"]).is_file()
+        _transparent_mov(Path(job["mov"]), "ffmpeg", "ffprobe", 6)
+
+
 @pytest.mark.parametrize(("same_style", "bad_index", "colored"), [
     (False, None, False), (False, 0, False), (False, 1, False), (True, None, False),
     (True, 1, False), (False, None, True),

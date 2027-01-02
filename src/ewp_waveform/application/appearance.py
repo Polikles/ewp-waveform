@@ -57,6 +57,7 @@ class FixedAxisAppearance:
     motion: tuple[float, float, float, int] | None = None
     ribbon_finish: tuple[float, bool, float, float, float] | None = None
     foreground: tuple[str, str, str] | None = None
+    reference_centered: bool | None = None
 
     def identity(self) -> dict[str, Any]:
         """Only branch-effective values; representation path is execution metadata."""
@@ -73,6 +74,8 @@ class FixedAxisAppearance:
             )
         if self.motion is not None:
             recipe.update(zip(MOTION_DEFAULTS, self.motion, strict=True))
+        if self.reference_centered is not None:
+            recipe.update(reference_revision=1, center_weighted=self.reference_centered)
         if self.ribbon_finish is not None:
             reflection, enabled, thickness, extent, opacity = self.ribbon_finish
             recipe.update(
@@ -365,6 +368,12 @@ def resolve_fixed_axis_appearance(
         profile=profile,
         detail_level=detail_level,
         baseline_thickness=baseline_thickness,
+        reference_centered=(
+            bool(preset.signal.get("center_weighted"))
+            if profile == REFINED_RIBBON
+            and preset.signal.get("normalization") == {"mode": "reference", "soft_clip": False}
+            else None
+        ),
         ribbon_finish=ribbon_finish(preset),
         foreground=(
             preset.waveform.background_mode or "dark-background",

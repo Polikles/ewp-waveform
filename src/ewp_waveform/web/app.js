@@ -181,6 +181,8 @@
   }
 
   function presetName(name) {
+    if (name === "ribbon-scaled") return t("Refined Ribbon · skalowany", "Refined Ribbon · scaled");
+    if (name === "ribbon-centered") return t("Ribbon Centered · środek", "Ribbon Centered · center");
     if (name === catalog.baseline) return t("Refined Ribbon · wzorzec", "Refined Ribbon · baseline");
     return name.replace(/^iuris-/, "").split("-").map(s => s[0].toUpperCase() + s.slice(1)).join(" ");
   }
@@ -290,7 +292,9 @@
     option(style, catalog.baseline);
     const others = add(style, "optgroup");
     others.label = t("Pozostałe style · testowe", "Other styles · test");
-    for (const id of catalog.presets) if (id !== catalog.baseline) option(others, id);
+    const trials = ["ribbon-scaled", "ribbon-centered"];
+    for (const id of trials) if (catalog.presets.includes(id)) option(others, id);
+    for (const id of catalog.presets) if (id !== catalog.baseline && !trials.includes(id)) option(others, id);
     style.value = style.title = job.preset;
     const field = add(parent, "div", "", "color-field");
     add(field, "span", t("Kolor fali", "Wave color"), "caption");
