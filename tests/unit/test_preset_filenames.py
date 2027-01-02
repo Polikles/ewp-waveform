@@ -110,6 +110,10 @@ def test_all_builtin_copies_preserve_bytes_effective_config_and_signature(tmp_pa
     # Frozen ca1c42e baseline, source_sha256='abc', fps=60, no overrides.
     golden = json.loads((Path(__file__).parents[1] / "fixtures/preset_identity_ca1c42e.json")
                         .read_text("utf-8"))
+    reference = json.loads((Path(__file__).parents[1] / "fixtures/preset_identity_reference.json")
+                           .read_text("utf-8"))
+    assert set(reference).isdisjoint(golden)
+    golden.update(reference)
     assert {name for name, _ in list_presets()} == set(golden)
     for index, (selector, source) in enumerate(list_presets()):
         before = source.read_bytes()
