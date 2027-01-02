@@ -9,6 +9,35 @@ scope and acceptance checks. Update the same IDs after testing. Keep local
 paths, credentials, private media and logs out of the repository. This section
 supersedes older status and next-task suggestions below.
 
+### Owner review of a6254e5 and next steps
+
+- [x] G22. Keep current browser selection and path-only behavior. Defer native
+  drag and drop improvements to the native interface.
+- [ ] G23. Explain why a local single-user session still authenticates requests.
+  Keep the existing access checks.
+- [ ] G24. Make button positions stable during interaction. Remove redundant
+  Explorer advice. Reserve space above the control for actual feedback.
+- [ ] G25. Inspect Transcripts project/profile management. Save, name, restore
+  and clear planned queues and completed or unfinished work states. Protect
+  active processing and preserve all files.
+- [ ] G26. Edit named profiles and restore their render settings as well as color
+  and style. Preserve existing saved data.
+- [x] R9/R10. Operator approved the scaled crest shape in the two comparisons.
+  The original saved preset still flattens peaks. Vertical padding remains open.
+- [ ] R11. Verify the last Windows outputs. Show the frame, drawing range,
+  actual crest and margins in one annotated comparison. Separate glow space
+  from any future particle requirements.
+- [ ] R12. Offer the approved scaled shape for real renders and a centered
+  test style (ribbon-centered) with visible edges. Preserve baseline CPU/LUT
+  compatibility, glow, quiet behavior and separate render identities.
+- [ ] R13. Match typical active heights for recordings of the same episode
+  using shared headroom and per-track linear visual gains. Do not mix or
+  alter audio, normalize unrelated episodes together or flatten loud peaks.
+- [ ] RES1. Prepare private Markdown and PDF instructions outside Git covering
+  audio selection, template and transparent MOV placement in Resolve Studio,
+  scale, alpha, synchronization, export and verification. Inspect available
+  local artwork and provide usable placement coordinates.
+
 ### Owner review of 873c61d and follow-up
 
 - [x] QA8. Initial WSL contour PNG test failed during decode before the

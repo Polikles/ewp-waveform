@@ -80,6 +80,8 @@ Use the sole author's first-person singular voice for recommendations and
 personal descriptions in Polish and English (e.g. “polecam” and “I recommend”).
 Use direct labels for controls. Keep speaker-specific guidance out of the UI.
 Provide operator checklists as plain text or Markdown lists without forms.
+Keep GUI buttons in place when clicked. Reserve space above the relevant
+control for status or error messages. Omit unnecessary hints.
 
 - Python `>=3.12,<3.13`.
 - `src/` layout.
