@@ -40,8 +40,9 @@ def test_installed_resources_are_relative_to_package_not_caller(
     monkeypatch.chdir(tmp_path)
     assert runtime.checkout_root() is None
     assert project_root() == package / "resources"
-    assert runtime.python_module(Path("/private/python"), "worker", "--flag") == [
-        "/private/python", "-I", "-B", "-m", "worker", "--flag",
+    python = tmp_path / "private runtime" / "python"
+    assert runtime.python_module(python, "worker", "--flag") == [
+        str(python), "-I", "-B", "-m", "worker", "--flag",
     ]
 
 

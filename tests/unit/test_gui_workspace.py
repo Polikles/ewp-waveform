@@ -43,6 +43,28 @@ def test_exclude_before_recovery_and_release_on_load_error(tmp_path: Path) -> No
     second.close_admission()
 
 
+def test_relative_state_directory_stays_with_its_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    other = tmp_path / "second"
+    other.mkdir()
+    monkeypatch.chdir(tmp_path)
+    owner = LocalGUIController(state_dir=Path("state"))
+    try:
+        monkeypatch.chdir(other)
+        with pytest.raises(ValueError, match="already open"):
+            LocalGUIController(state_dir=tmp_path / "state")
+        saved = owner.save_editor({"revision": 0, "editor": {"plans": {"first": {}}}})
+        assert not (other / "state").exists()
+    finally:
+        owner.close_admission()
+    restored = LocalGUIController(state_dir=tmp_path / "state")
+    try:
+        assert restored.workspace() == saved
+    finally:
+        restored.close_admission()
+
+
 def test_shutdown_keeps_ownership_until_final_write(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:

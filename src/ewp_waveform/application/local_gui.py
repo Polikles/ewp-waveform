@@ -170,7 +170,9 @@ class LocalGUIController:
             state_dir = data_root / "state"
         self._styles = {name: load_preset(str(path)) for name, path in self._presets.items()}
         self._colors = {name: preset.waveform.color for name, preset in self._styles.items()}
-        self._checkpoint = state_dir / "Waveform queue.json" if state_dir else None
+        # A host changing its working directory must not redirect later writes
+        # away from the locked directory. Keep symlinks visible for validation.
+        self._checkpoint = state_dir.absolute() / "Waveform queue.json" if state_dir else None
         self._ownership = acquire_queue_lock(self._checkpoint) if self._checkpoint else None
         try:
             self._saved = Workspace.load(self._checkpoint)

@@ -198,8 +198,9 @@ the CLI and unversioned API layouts stay unchanged.
   preserved. Each persistent application controller acquires a non-blocking
   OS lock before recovery and holds it across JSON replacements. An unavailable
   lock prevents startup. Embedders must call `close_admission()` and `wait()`
-  on shutdown. Active work retains ownership through the final save. In-memory
-  controllers have no shared checkpoint. Stale tab revisions
+  on shutdown. The controller anchors a relative state directory to its
+  initial working directory. Active work retains ownership through the final
+  save. In-memory controllers have no shared checkpoint. Stale tab revisions
   are rejected. No media or authentication token is serialized.
   Authenticated `GET /api/history` reads previous batches on demand.
   `POST /api/clear-results` takes a revision and an index. Zero removes the

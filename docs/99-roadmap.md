@@ -15,6 +15,15 @@ supersedes older status and next-task suggestions below.
   centered. Retain the original baseline and the two approved variants.
 - [ ] G30. After G29, test the combined candidate, obtain independent review
   and integrate the reviewed changes into main.
+- [x] G31. The independent reviewer noted that an embedded caller can pass a
+  relative state directory and later change working directories. Pinned that
+  path at construction. The new Windows regression test confirmed the saved
+  plan remains in the locked folder. The private Windows launcher now checks
+  the catalog in memory and leaves the persistent queue to the actual server.
+- [ ] QA11. The native run passed 177 checks and failed one installed-runtime
+  expectation using a literal POSIX string. Use a host-native executable path
+  while checking the same complete isolated command. Run the three symlink
+  fixtures in WSL because the Windows account cannot create symlinks.
 - [ ] R18. Next visual direction after integration is a modern, slightly
   futuristic ribbon. Review a new variant alongside the approved styles.
 
