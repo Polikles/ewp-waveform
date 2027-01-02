@@ -65,7 +65,8 @@ def test_loopback_token_no_cors_and_snapshot(server: gui.LocalGUIServer) -> None
 
 
 @pytest.mark.parametrize("path", ["/api/state", "/api/presets", "/api/browse", "/api/start",
-                                  "/api/workspace", "/api/reveal", "/api/pick-folder",
+                                  "/api/workspace", "/api/clear-results",
+                                  "/api/reveal", "/api/pick-folder",
                                   "/api/history",
                                   "/api/drop-match", "/api/storage"])
 @pytest.mark.parametrize("token", [None, "wrong"])

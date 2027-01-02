@@ -15,6 +15,33 @@ token, if automatic browser opening is unavailable. `--no-browser` suppresses
 opening; `--port 8766` selects another loopback port (default 8765). No dependency
 installation or tool acquisition happens at launch or when a render starts.
 
+The loopback address limits network reach. The port alone identifies a service,
+not the client. A fresh random fragment lets the opened page authenticate its
+API calls with the X-Waveform-Token header. This complements host, origin and
+fetch checks for file browsing, Explorer and writes. The initial HTTP request
+omits the fragment. Treat browser history and the printed URL as private. This
+does not isolate a compromised Windows account. I recommend automatic opening.
+
+### Plany, profile i historia · Plans, profiles and history
+
+**Zapisz jako…** zapisuje pod nazwą kopię szkicu, tabeli, folderu i ustawień.
+**Wczytaj** przywraca kopię do edycji. Jeśli folder już istnieje, wybierz nowy.
+**Nowa kolejka** czyści szkic, tabelę i wybór folderu. **Usuń plan** zapomina
+tylko zapisany plan. Wybierz profil, zmień ustawienia i zapisz pod tą samą nazwą
+albo nową. Profil obejmuje styl, kolor, rezerwę, ruch w ciszy i opcję MP4.
+W wynikach usuń wybraną kolejkę z historii lub wyczyść wszystkie wpisy,
+również przerwane i błędne. Pliki, plany i profile pozostają na dysku.
+
+**Save as…** captures an independent copy of the draft, table, destination
+and settings. **Load** restores a plan for editing. Choose a new destination
+if the original already exists. **New queue** clears the working selections
+and resets the destination. **Delete plan** forgets only the saved plan.
+Select, edit and save a profile under the same or a new name. Profiles store
+style, color, reserve, quiet motion and MP4. Older profiles change style and
+color only. Results allow removal of one batch or the whole history, including
+failed and interrupted runs. This preserves files, plans and profiles.
+No restore schedules work. Active renders lock editing and history removal.
+
 ### Operator steps · English
 
 1. Select **Add files** for one or more local WAV/MP3 recordings, or **Add another**

@@ -13,15 +13,18 @@ supersedes older status and next-task suggestions below.
 
 - [x] G22. Keep current browser selection and path-only behavior. Defer native
   drag and drop improvements to the native interface.
-- [ ] G23. Explain why a local single-user session still authenticates requests.
+- [x] G23. Explain why a local single-user session still authenticates requests.
   Keep the existing access checks.
-- [ ] G24. Make button positions stable during interaction. Remove redundant
+- [x] G24. Make button positions stable during interaction. Remove redundant
   Explorer advice. Reserve space above the control for actual feedback.
-- [ ] G25. Inspect Transcripts project/profile management. Save, name, restore
+- [x] G25. Inspect Transcripts project/profile management. Save, name, restore
   and clear planned queues and completed or unfinished work states. Protect
   active processing and preserve all files.
-- [ ] G26. Edit named profiles and restore their render settings as well as color
+- [x] G26. Edit named profiles and restore their render settings as well as color
   and style. Preserve existing saved data.
+  G24–G26 use the Transcripts named selector and explicit overwrite pattern.
+  Controlled DOM tests cover save, reload, restore and reveal. Confirm Explorer
+  placement and actual switching in a live Windows browser.
 - [x] R9/R10. Operator approved the scaled crest shape in the two comparisons.
   The original saved preset still flattens peaks. Vertical padding remains open.
 - [ ] R11. Verify the last Windows outputs. Show the frame, drawing range,

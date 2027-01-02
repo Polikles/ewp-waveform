@@ -41,6 +41,40 @@ def test_batch_delivery_never_overwrites_or_consumes_on_collision(
     assert master.read_bytes() == preview.read_bytes() == b"new"
 
 
+def test_plans_profiles_and_clear_only_state(tmp_path: Path) -> None:
+    root = data_root(tmp_path)
+    gui = LocalGUIController(data_root=root)
+    choice = {"preset": gui.catalog()["baseline"], "color": "#00AEEF"}
+    row = {**choice, "audio": str(tmp_path / "missing.wav")}
+    options = {"preview": True, "reserve": 25.0, "idle_percent": 4}
+    editor = {"plans": {"Próba": {**options, "draft": [row], "queued": [row]}},
+              "profiles": {"Głos": {**choice, **options}}}
+    with pytest.raises(ValueError):
+        gui.save_editor({"revision": 0, "editor": {"plans": {"X": {"queued": [
+            {**row, "audio": "relative.wav"}]}}}})
+    saved = gui.save_editor({"revision": 0, "editor": editor})
+    for label in ("one", "two"):
+        gui.start({"audio": [row["audio"]], "output_root": str(tmp_path / label)})
+        gui.wait(10)
+    sentinel = tmp_path / "two" / "keep.mov"
+    sentinel.parent.mkdir(exist_ok=True)
+    sentinel.write_bytes(b"keep")
+    gui = LocalGUIController(data_root=root)
+    assert gui.workspace()["editor"] == saved["editor"]
+    with pytest.raises(BusyError):
+        gui.clear_results({"revision": 2, "index": None})
+    with pytest.raises(ValueError):
+        gui.clear_results({"revision": 3, "index": -1})
+    gui.clear_results({"revision": 3, "index": 0})
+    assert gui.snapshot()["output_root"] == str(tmp_path / "one")
+    assert not gui.history()
+    gui.clear_results({"revision": 4, "index": None})
+    gui = LocalGUIController(data_root=root)
+    assert not gui.snapshot()["jobs"] and not gui.history()
+    assert gui.workspace() == {**saved, "revision": 5}
+    assert sentinel.read_bytes() == b"keep"
+
+
 def test_recover_editor_and_terminal_results(tmp_path: Path) -> None:
     root = data_root(tmp_path)
     controller = LocalGUIController(data_root=root)

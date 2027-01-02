@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Save and restore named queue plans and render settings. Remove one batch or
+  clear history without deleting files. Keep Explorer buttons in place.
+
 - Group verified GUI MOV, JSON and optional MP4 files under one batch output
   folder. Keep previous queues across runs and the active tab across refresh.
 - Use the original EwP gear, decimal GB, metadata-only file drops and

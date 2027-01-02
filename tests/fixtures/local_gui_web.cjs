@@ -57,6 +57,12 @@ const context = {
     let data = state;
     let ok = true;
     if (path === "/api/history") data = [];
+    if (path === "/api/clear-results") {
+      assert.deepEqual(JSON.parse(options.body), {revision:ws.revision, index:null});
+      state = {busy:false, jobs:[], error:""};
+      data = {revision:++ws.revision, state, history:[]};
+    }
+    if (path === "/api/reveal") data = {foreground:false};
     assert.equal(options.headers["X-Waveform-Token"], "test-token");
     if (path === "/api/workspace") {
       if (options.method === "POST") {
@@ -267,6 +273,10 @@ async function main() {
     picked = [pickedAudio, pickedAudio];
     await $("add-files").fire("click");
     assert.equal(ws.editor.profiles.Damian.color, "#00AEEF");
+    assert.equal(ws.editor.profiles.Damian.preview, true);
+    $("preview").checked = false;
+    await $("profiles").fire("change");
+    assert.equal($("preview").checked, true);
     assert.equal($("rows").querySelectorAll("small").filter(n => !n.hidden).length, 2);
     await $("browse-output").fire("click");
     assert.equal($("output-root").value, "D:\\New folder\\Waveform");
@@ -277,9 +287,18 @@ async function main() {
     assert.equal(ws.editor.draft.length, 0);
     assert.match($("duplicates").textContent, /1$/);
     assert.match($("storage").textContent, /85.9 GB/);
+    await $("save-plan").fire("click");
+    await $("new-plan").fire("click");
+    assert.equal(ws.editor.queued.length, 0);
+    assert.equal(ws.editor.plans.Damian.queued.length, 2);
     timers.length = 0;
     vm.runInNewContext(fs.readFileSync(process.argv[2], "utf8"), context);
     await flush();
+    $("plans").value = "Damian";
+    await $("load-plan").fire("click");
+    assert.equal(ws.editor.queued.length, 2);
+    assert.equal(ws.editor.queued[0].audio, pickedAudio);
+    assert.equal(ws.editor.output, "D:\\New folder\\Waveform");
     assert.equal($("accepted-rows").children.length, 2);
     await $("render-form").fire("submit");
     assert.equal($("render-form").hidden, true);
@@ -290,12 +309,22 @@ async function main() {
     state.jobs[0].state = "SUCCEEDED";
     state.jobs[0].mov = "verified.mov";
     await tick();
+    const reveal = $("jobs").querySelector("button");
+    const status = $("jobs").querySelector("small");
+    const opening = reveal.fire("click");
+    assert.match(status.textContent, /Otwieram/);
+    await opening;
+    assert.equal(status.textContent, "");
+    assert.equal($("jobs").querySelector("button"), reveal);
     assert.equal($("progress").value, 100);
     state.jobs[0].state = "FAILED";
     await tick();
     assert.equal($("progress-box").hidden, true);
     await $("copy-queue").fire("click");
     assert.equal($("rows").children.length, 1);
+    await $("forget-all").fire("click");
+    assert.equal($("run-tab").disabled, true);
+    assert.equal(ws.editor.plans.Damian.queued.length, 2);
     await $("clear").fire("click");
     await $("edit-tab").fire("click");
     timers.length = 0;

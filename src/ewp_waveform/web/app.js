@@ -7,6 +7,7 @@
   const queued = [];
   const brand = ["#F5F7FA", "#00AEEF", "#F2C55B", "#BF734D", "#8CFFB3", "#64D8D0"];
   const profiles = new Map();
+  const plans = new Map();
   const gbPerGiB = 1024 ** 3 / 1e9;
   const viewKey = "ewp.waveform.tab";
   let history = [];
@@ -23,10 +24,21 @@
   const hex = /^#[0-9a-f]{6}$/i;
   const colorOf = job => job.color ?? catalog.colors[job.preset];
   const directoryOf = path => path.slice(0, -fileName(path).length).replace(/([^:])[/\\]$/, "$1");
-  function editor() {
-    return {defaults, draft, queued, profiles: Object.fromEntries(profiles), lang: $("lang").value,
-      output: $("output-root").value, reserve: Number($("reserve").value) / gbPerGiB, preview: !!$("preview").checked,
+  function settings() {
+    return {reserve: Number($("reserve").value) / gbPerGiB, preview: !!$("preview").checked,
       idle_percent: Number($("idle-percent").value || 0)};
+  }
+  function planData() {
+    return {defaults, draft, queued, output: $("output-root").value, ...settings()};
+  }
+  function editor() {
+    return {...planData(), profiles:Object.fromEntries(profiles), plans:Object.fromEntries(plans), lang:$("lang").value};
+  }
+  function applySettings(item) {
+    if (item.reserve != null) $("reserve").value = String(Math.ceil(item.reserve * gbPerGiB - 1e-8));
+    if (item.preview != null) $("preview").checked = item.preview;
+    if (item.idle_percent != null) $("idle-percent").value = String(item.idle_percent);
+    displayFormats();
   }
   async function flush() {
     if (!ready || state.busy) return;
@@ -129,6 +141,7 @@
     $("run-tab").disabled = !state.jobs.length;
     $("copy-queue").hidden = !state.jobs.length || state.busy;
     $("copy-queue").disabled = $("settings").disabled;
+    $("forget-last").disabled = $("forget-all").disabled = $("settings").disabled || !state.jobs.length;
     $("working").hidden = !(submitting || picking || state.busy);
     $("working").textContent = picking ? t("Sprawdź okno wyboru w Windows…", "Check the Windows dialog…")
       : submitting ? t("Sprawdzam kolejkę…", "Checking queue…")
@@ -177,15 +190,18 @@
     add(select, "option", t("Własne ustawienia", "Custom settings")).value = "";
     for (const name of profiles.keys()) add(select, "option", name).value = name;
     select.value = currentProfile;
-    $("delete-profile").hidden = !currentProfile;
+    $("delete-profile").disabled = !currentProfile;
   }
   $("profiles").addEventListener("change", () => {
     currentProfile = $("profiles").value;
     if (profiles.has(currentProfile)) {
       delete defaults.color;
-      Object.assign(defaults, profiles.get(currentProfile));
+      const profile = profiles.get(currentProfile);
+      defaults.preset = profile.preset;
+      if (profile.color) defaults.color = profile.color;
+      applySettings(profile);
       translate();
-      changed();
+      changed(true);
     }
     drawProfiles();
   });
@@ -195,7 +211,8 @@
     if (!name) return;
     if (name.length > 80) return showError("error", t("Nazwa jest za długa.", "Name too long."));
     if (profiles.has(name) && !window.confirm(t("Zastąpić zapisany profil?", "Replace saved profile?"))) return;
-    profiles.set(name, {...defaults});
+    if (!$("render-form").reportValidity()) return;
+    profiles.set(name, {...defaults, ...settings()});
     currentProfile = name;
     drawProfiles();
     changed();
@@ -207,6 +224,61 @@
     drawProfiles();
     changed();
   });
+  function planControls() {
+    $("delete-plan").disabled = $("load-plan").disabled = !plans.has($("plans").value);
+  }
+  function drawPlans(selected = $("plans").value) {
+    const select = $("plans");
+    select.replaceChildren();
+    add(select, "option", t("Zapisane kolejki", "Saved queues")).value = "";
+    for (const name of plans.keys()) add(select, "option", name).value = name;
+    select.value = plans.has(selected) ? selected : "";
+    planControls();
+  }
+  $("plans").addEventListener("change", planControls);
+  $("save-plan").addEventListener("click", async () => {
+    if (!$("render-form").reportValidity()) return;
+    const name = window.prompt(t("Nazwa kolejki", "Queue name"), $("plans").value)?.trim();
+    if (!name) return;
+    if (name.length > 80) return showError("error", t("Nazwa jest za długa.", "Name too long."));
+    if (plans.has(name) && !window.confirm(t("Zastąpić plan?", "Overwrite plan?"))) return;
+    plans.set(name, JSON.parse(JSON.stringify(planData())));
+    drawPlans(name);
+    await changed();
+  });
+  $("delete-plan").addEventListener("click", () => {
+    if (!window.confirm(t("Usunąć zapisany plan? Pliki pozostaną na dysku.", "Delete saved plan? Files will stay on disk."))) return;
+    plans.delete($("plans").value);
+    drawPlans("");
+    return changed();
+  });
+  async function replacePlan(plan) {
+    if ((draft.length || queued.length || $("output-root").value) &&
+        !window.confirm(t("Zastąpić bieżącą kolejkę i szkic? Zapisane plany pozostaną dostępne.",
+          "Replace the current queue and draft? Saved plans will remain available."))) return;
+    suggestionRequest++;
+    draft.length = queued.length = 0;
+    suggestedRoot = outputDirectory = "";
+    $("output-root").value = "";
+    showError("error", "");
+    if (plan) {
+      const copy = JSON.parse(JSON.stringify(plan));
+      draft.push(...copy.draft);
+      queued.push(...copy.queued);
+      delete defaults.color;
+      Object.assign(defaults, copy.defaults || {preset:catalog.baseline});
+      currentProfile = "";
+      applySettings(copy);
+      $("output-root").value = copy.output;
+      if (draft.length || queued.length) audioDirectory = directoryOf((draft[0] || queued[0]).audio);
+    } else drawPlans("");
+    showDestination();
+    translate();
+    if (!$("output-root").value) await suggestOutput(true);
+    await changed(true);
+  }
+  $("load-plan").addEventListener("click", () => replacePlan(plans.get($("plans").value)));
+  $("new-plan").addEventListener("click", () => replacePlan(null));
   function appearance(parent, job) {
     const label = add(parent, "label", "", "style-field");
     add(label, "span", t("Styl", "Style"), "caption");
@@ -248,7 +320,6 @@
       return chip;
     });
     function modified() {
-      if (job === defaults) { currentProfile = ""; drawProfiles(); }
       changed();
     }
     function refresh() {
@@ -580,26 +651,48 @@
 
   function addReveal(card, job, index, root) {
     if (!catalog.native_picker || job.state !== "SUCCEEDED" || !job.mov) return;
-    const note = add(card, "small", "", "hint");
+    const note = add(card, "small", "", "hint reveal-status");
+    note.setAttribute("role", "status");
     const reveal = action(card, t("Pokaż w folderze", "Show in folder"),
       t("Pokaż w folderze", "Show in folder") + " · " + fileName(job.mov), async () => {
         reveal.disabled = true;
         note.textContent = t("Otwieram folder…", "Opening folder…");
         try {
-          const result = await api("/api/reveal", {index, output_root:root});
-          note.textContent = result.foreground === false
-            ? t("Sprawdź okno Eksploratora na pasku zadań.", "Check Explorer on the taskbar.") : "";
+          await api("/api/reveal", {index, output_root:root});
+          note.textContent = "";
         } catch (error) { note.textContent = error.message; }
         finally { reveal.disabled = false; }
       });
   }
+  async function forget(index) {
+    if (state.busy || submitting || picking || !connected) return;
+    const question = index === null ? t("Wyczyścić całą historię?", "Clear all history?")
+      : t("Usunąć kolejkę z historii?", "Remove this queue from history?");
+    if (!window.confirm(question + t(" Pliki pozostaną na dysku.", " Files will stay on disk."))) return;
+    submitting = true;
+    generation++;
+    controls();
+    try {
+      await flush();
+      const next = await api("/api/clear-results", {revision, index});
+      revision = next.revision;
+      history = next.history;
+      drawHistory();
+      render(next.state);
+      if (!next.state.jobs.length) switchTab("edit");
+    } catch (error) { showError("error", error.message); }
+    finally { submitting = false; generation++; controls(); }
+  }
+  $("forget-last").addEventListener("click", () => forget(0));
+  $("forget-all").addEventListener("click", () => forget(null));
   function drawHistory() {
     $("past").hidden = !history.length;
     $("history").replaceChildren();
-    for (const batch of history) {
+    for (const [index, batch] of history.entries()) {
       const detail = add($("history"), "details");
       add(detail, "summary", fileName(batch.output_root) + " · " + batch.jobs.length);
       add(detail, "code", batch.output_root, "path");
+      action(detail, t("Usuń z historii", "Remove from history"), fileName(batch.output_root), () => forget(index + 1));
       if (batch.error) add(detail, "p", batch.error, "error");
       batch.jobs.forEach((job, i) => {
         const card = add(detail, "article", "", "job");
@@ -620,7 +713,7 @@
   }
   function render(next) {
     const finished = state.busy && !next.busy;
-    if (next.output_root && state.output_root !== next.output_root) loadHistory();
+    if (next.output_root && state.output_root !== next.output_root && !submitting) loadHistory();
     if (next.busy && !state.busy) switchTab("run");
     state = next;
     controls();
@@ -715,6 +808,7 @@
       drawAccepted();
       switchTab("run");
       render(accepted);
+      await loadHistory();
     } catch (error) {
       showError("error", error.message);
     } finally {
@@ -736,6 +830,7 @@
       drawRows();
       drawAccepted();
       drawProfiles();
+      drawPlans();
       drawHistory();
       lastJobs = "";
       render(state);
@@ -757,11 +852,9 @@
       draft.push(...previous.draft);
       queued.push(...previous.queued);
       for (const [name, profile] of Object.entries(previous.profiles)) profiles.set(name, profile);
+      for (const [name, plan] of Object.entries(previous.plans || {})) plans.set(name, plan);
       $("lang").value = previous.lang;
-      $("reserve").value = String(Math.ceil((previous.reserve || 10) * gbPerGiB));
-      $("preview").checked = !!previous.preview;
-      displayFormats();
-      $("idle-percent").value = String(previous.idle_percent || 0);
+      applySettings({reserve:10, preview:false, idle_percent:0, ...previous});
       $("output-root").value = previous.output || "";
       if (draft.length || queued.length) audioDirectory = directoryOf((draft[0] || queued[0]).audio);
       showDestination();

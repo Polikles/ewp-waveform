@@ -98,6 +98,9 @@ td,th { padding:9px; border-bottom:1px solid var(--line); overflow-wrap:anywhere
 td:nth-child(4) { white-space:nowrap; font-family:Consolas,monospace }
 td input[type=color] { width:29px; min-height:27px; padding:2px; margin-right:6px; vertical-align:middle; cursor:default; opacity:1 }
 #profiles { flex:1; width:auto }
+.manage { display:flex; flex-wrap:wrap; align-items:center; gap:9px }
+#plans { flex:1 1 175px; min-width:0 }
+#working[hidden] { display:flex !important; visibility:hidden }
 #storage:empty,#duplicates:empty { display:none }
 #working { color:var(--accent); margin:0 0 16px; display:flex; align-items:center; gap:8px }
 #working::before { content:""; display:inline-block; width:30px; height:30px; flex:none; background:url(/gear.svg) center/contain no-repeat }
@@ -109,7 +112,8 @@ progress { flex:1; min-width:130px; accent-color:var(--accent) }
 .job .hint { margin:5px 0 }
 #results { padding-bottom:18px }
 #results .hint { margin-block:5px }
-#results .job button { margin:6px 0 }
+#results .job button { display:block; margin:6px 0 }
+#results .reveal-status { display:block; text-align:left; height:1.55em; overflow:auto; overflow-wrap:anywhere }
 @media (min-width:1211px) { .row .style-field { padding-bottom:25px } }
 #rows { max-height:max(380px,calc(100vh - 245px)); overflow:auto; overscroll-behavior:contain }
 #jobs { min-width:0 }

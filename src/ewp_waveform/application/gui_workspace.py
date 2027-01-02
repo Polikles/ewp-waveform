@@ -25,17 +25,31 @@ class Selection(Choice):
     audio: str
 
 
-class Editor(BaseModel):
+Name = Annotated[str, Field(min_length=1, max_length=80, pattern=r"\S")]
+
+
+class Profile(Choice):
+    # Missing values in older color/style profiles leave session settings intact.
+    reserve: float | None = Field(default=None, ge=10, le=1000000)
+    preview: bool | None = None
+    idle_percent: int | None = Field(default=None, ge=0, le=15)
+
+
+class Plan(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    lang: Literal["pl", "en"] = "pl"
     defaults: Choice | None = None
-    profiles: dict[Annotated[str, Field(min_length=1, max_length=80)], Choice] = {}
     output: str = ""
     reserve: float = Field(default=10.0, ge=10, le=1000000)
     preview: bool = False
     idle_percent: int = Field(default=0, ge=0, le=15)
     draft: list[Selection] = []
     queued: list[Selection] = []
+
+
+class Editor(Plan):
+    lang: Literal["pl", "en"] = "pl"
+    profiles: dict[Name, Profile] = {}
+    plans: dict[Name, Plan] = {}
 
 
 class GUIJob(Selection):

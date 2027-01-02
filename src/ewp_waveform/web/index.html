@@ -36,7 +36,11 @@
       <p class="hint" id="summary"></p>
       <p class="hint" data-en="Transparent MOVs are intended for DaVinci Resolve Studio. Many players display alpha incorrectly. I recommend VLC for a quick preview.">Przezroczyste MOV są przeznaczone do DaVinci Resolve Studio. Wiele odtwarzaczy błędnie wyświetla przezroczystość. Do szybkiego podglądu polecam VLC.</p>
       <p id="batch-output" class="path"></p>
-      <button type="button" id="copy-queue" data-en="Copy last queue to draft">Skopiuj ostatnią kolejkę do szkicu</button>
+      <div class="manage">
+        <button type="button" id="copy-queue" data-en="Copy last queue to draft">Skopiuj ostatnią kolejkę do szkicu</button>
+        <button type="button" id="forget-last" data-en="Remove from history">Usuń z historii</button>
+        <button type="button" class="link danger" id="forget-all" data-en="Clear history">Wyczyść historię</button>
+      </div>
       <div id="jobs"></div>
       <section id="past" hidden>
         <h2 data-en="Earlier queues">Poprzednie kolejki</h2>
@@ -46,6 +50,16 @@
     <form id="render-form">
       <fieldset id="settings" disabled>
         <div class="left">
+        <section class="panel box">
+          <div class="manage">
+            <select id="plans" aria-label="Zapisane kolejki / Saved queues"></select>
+            <button type="button" id="load-plan" data-en="Load">Wczytaj</button>
+            <button type="button" id="save-plan" data-en="Save as…">Zapisz jako…</button>
+            <button type="button" id="delete-plan" class="link danger" data-en="Delete plan">Usuń plan</button>
+            <button type="button" id="new-plan" data-en="New queue">Nowa kolejka</button>
+          </div>
+          <p class="hint" data-en="A plan saves the draft, queue, settings and destination. Loading it never starts a render.">Plan zapisuje szkic, kolejkę, ustawienia i folder wyników. Po wczytaniu samodzielnie uruchamiasz render.</p>
+        </section>
         <section id="drop-zone" class="queue panel">
           <div class="toolbar">
             <h2><span data-en="Recordings">Nagrania</span> <span id="count">0</span></h2>
@@ -89,6 +103,7 @@
               <button type="button" id="delete-profile" class="link danger" data-en="Delete">Usuń</button>
             </div>
             <div id="defaults"></div>
+            <p class="hint" data-en="Profiles remember style, color, quiet motion, MP4 and free space.">Profil pamięta styl, kolor, ruch w ciszy, opcję MP4 i rezerwę miejsca.</p>
             <p class="hint" data-en="EwP Brand® · Select a swatch or enter your own color.">EwP Brand® · Wybierz próbkę lub wpisz własny kolor.</p>
             <p class="hint" data-en="Approved baseline · Refined Ribbon with ribbon-lut. Other styles are for testing.">Zatwierdzony wzorzec · Refined Ribbon z ribbon-lut. Pozostałe style służą do prób.</p>
             <button type="button" id="apply" data-en="Apply style and color to all">Zastosuj styl i kolor do wszystkich</button>

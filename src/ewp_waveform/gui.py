@@ -198,7 +198,8 @@ class LocalGUIHandler(BaseHTTPRequestHandler):
         if path is None:
             return
         if path not in ("/api/start", "/api/pick-audio", "/api/pick-folder",
-                        "/api/workspace", "/api/reveal", "/api/storage", "/api/drop-match"):
+                        "/api/workspace", "/api/clear-results", "/api/reveal",
+                        "/api/storage", "/api/drop-match"):
             self._reply(404, {"error": "not found"})
             return
         try:
@@ -220,6 +221,9 @@ class LocalGUIHandler(BaseHTTPRequestHandler):
             if len(data) != length:
                 raise ValueError("incomplete request body")
             payload = json.loads(data.decode("utf-8"))
+            if path == "/api/clear-results":
+                self._reply(200, self.server.controller.clear_results(payload))
+                return
             if path == "/api/workspace":
                 self._reply(200, self.server.controller.save_editor(payload))
                 return

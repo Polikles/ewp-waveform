@@ -221,9 +221,12 @@ class LocalGUIController:
                 raise ValueError("expected revision and editor")
             self._check_revision(payload["revision"])
             editor = Editor.model_validate(payload["editor"])
-            for entry in [*editor.draft, *editor.queued]:
-                _absolute(entry.audio, "audio")
-            choices = [*editor.draft, *editor.queued, *editor.profiles.values(), editor.defaults]
+            choices = [editor.defaults, *editor.profiles.values()]
+            for plan in [editor, *editor.plans.values()]:
+                choices.append(plan.defaults)
+                for entry in [*plan.draft, *plan.queued]:
+                    _absolute(entry.audio, "audio")
+                    choices.append(entry)
             for choice in choices:
                 if choice is not None and choice.preset not in self._presets:
                     raise ValueError("select a built-in preset name")
@@ -233,6 +236,40 @@ class LocalGUIController:
             updated.write(self._checkpoint)
             self._saved = updated
             return self.workspace()
+
+    def clear_results(self, payload: object) -> dict[str, Any]:
+        """Forget a batch by display index, or the whole list. Never touch media."""
+        with self._lock:
+            if self._busy or self._closing or self._fenced:
+                raise BusyError("Cannot clear results during rendering, shutdown or recovery")
+            if not isinstance(payload, dict) or set(payload) != {"revision", "index"}:
+                raise ValueError("expected revision and index")
+            self._check_revision(payload["revision"])
+            index = payload["index"]
+            batches = list(self._saved.history)
+            if self._jobs:
+                batches.insert(0, PastBatch(
+                    output_root=self._output_root, jobs=self._jobs,
+                    duplicates=self._saved.duplicates, error=self._error,
+                ))
+            if index is None:
+                batches.clear()
+            elif type(index) is int and 0 <= index < len(batches):
+                batches.pop(index)
+            else:
+                raise ValueError("unknown batch")
+            updated = Workspace(revision=self._saved.revision + 1, editor=self._saved.editor)
+            if batches:
+                current, *updated.history = batches
+                updated.jobs, updated.duplicates = current.jobs, current.duplicates
+                updated.output_root, updated.error = current.output_root, current.error
+            updated.write(self._checkpoint)
+            self._saved = updated
+            self._jobs = updated.jobs
+            self._output_root, self._error = updated.output_root, updated.error
+            return {
+                "revision": updated.revision, "state": self.snapshot(), "history": self.history(),
+            }
 
     def output_suggestion(self, first: str = "iuris-ribbon-refined",
                           second: str = "iuris-moving-mouth", *,
