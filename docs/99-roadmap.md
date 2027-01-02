@@ -23,23 +23,48 @@ supersedes older status and next-task suggestions below.
 - [x] G26. Edit named profiles and restore their render settings as well as color
   and style. Preserve existing saved data.
   G24–G26 use the Transcripts named selector and explicit overwrite pattern.
-  Controlled DOM tests cover save, reload, restore and reveal. Confirm Explorer
-  placement and actual switching in a live Windows browser.
+  Controlled DOM tests cover save, reload, restore and reveal. A local HTTP test
+  confirmed revision checks and state-only removal with two retained MOVs.
+  The in-app browser connection timed out. Check Explorer placement and actual
+  switching using the [short list](../Instructions/windows-queue-review.md).
 - [x] R9/R10. Operator approved the scaled crest shape in the two comparisons.
-  The original saved preset still flattens peaks. Vertical padding remains open.
-- [ ] R11. Verify the last Windows outputs. Show the frame, drawing range,
+  The original preset still flattens peaks. See R11–R14 for the new trials.
+- [x] R11. Verify the last Windows outputs. Show the frame, drawing range,
   actual crest and margins in one annotated comparison. Separate glow space
   from any future particle requirements.
-- [ ] R12. Offer the approved scaled shape for real renders and a centered
+  Both previous six-frame outputs used auto with soft clipping. The private
+  frame comparison measures 72 px versus 111 px from the axis at alpha ≥ 190.
+  Per-side core margin drops from 66 to 26 px with medium glow, no particles.
+- [x] R12. Offer the approved scaled shape for real renders and a centered
   test style (ribbon-centered) with visible edges. Preserve baseline CPU/LUT
   compatibility, glow, quiet behavior and separate render identities.
-- [ ] R13. Match typical active heights for recordings of the same episode
+  Both trials passed real Windows GUI API MOV/alpha/MP4/JSON checks with
+  qualified LUT and quiet motion. The existing preset remains unchanged.
+- [x] R13. Match typical active heights for recordings of the same episode
   using shared headroom and per-track linear visual gains. Do not mix or
   alter audio, normalize unrelated episodes together or flatten loud peaks.
-- [ ] RES1. Prepare private Markdown and PDF instructions outside Git covering
+  On two full 23,741-frame analysis sequences the scaled ribbon reached the
+  same 46% active P75 and distinct 90.8% and 98.9% maxima. The reference
+  target is independent per track. An extreme transient can lower a track's
+  typical height. There is no shared scan of sibling audio.
+- [ ] R14. Assess full-style motion and margins, especially centered edges,
+  extreme transients and quiet sections. Check whether a shared episode
+  adjustment is needed for tracks that miss the target due to peak headroom.
+  Full-length new masters, operator approval and independent review remain open.
+- [x] RES1. Prepare private Markdown and PDF instructions outside Git covering
   audio selection, template and transparent MOV placement in Resolve Studio,
   scale, alpha, synchronization, export and verification. Inspect available
   local artwork and provide usable placement coordinates.
+  Verified both six-page guides, linked PNG files and two adjusted Fusion
+  scales. Native Resolve import, font availability, sync and export remain
+  operator checks.
+- [x] QA9. WSL integration on 467233b passed 272 with 14 skipped. The initial
+  unit gate caught the two added preset names. Added separate golden data in
+  4b473c4 without changing application code or the previous signatures.
+  WSL make check passed Ruff, mypy and 3,090 tests with 54 skipped. Windows
+  covered the Node adapter and both new ribbons, 26 final focused passes.
+  Native Windows mypy still reports 32 diagnostics in eight unchanged files
+  involving POSIX APIs and platform-specific type suppressions.
 
 ### Owner review of 873c61d and follow-up
 
@@ -91,8 +116,9 @@ supersedes older status and next-task suggestions below.
 - [x] OPS4. Inspected all heads. The owner-reviewed 873c61d code and all six
   historical tips are reachable from main at 54cb073. Two rejected experiments
   remain history only. Retired six remote heads after remote readback. Two remain.
-- [ ] G17–G21 and R9/R10. Check native desktop UX and compare both scaled
-  excerpts. Complete independent review of the new changes before promotion.
+- [ ] G17–G21. Native drop is deferred under G22. R9/R10 shape review is
+  complete. Follow G24–G26 and R14 for current desktop checks. Complete
+  independent review of the new changes before promotion.
 
 ### Owner review of 5142320
 

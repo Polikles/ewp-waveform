@@ -168,7 +168,12 @@ the CLI and unversioned API layouts stay unchanged.
   Recovery writes use a same-directory replacement. Malformed files are
   preserved. Use one server for a given data directory. Stale tab revisions
   are rejected. No media or authentication token is serialized.
-  Authenticated `GET /api/history` reads previous batches on demand. A new
+  Authenticated `GET /api/history` reads previous batches on demand.
+  `POST /api/clear-results` takes a revision and an index. Zero removes the
+  latest batch, positive indices count back through history and JSON null
+  clears all batches. Removing the latest batch promotes its predecessor.
+  The response contains the new revision, state and history. No filesystem
+  target can be supplied. Only the local checkpoint is rewritten. A new
   run archives its predecessor. Earlier versions' overwritten snapshots
   cannot be recovered automatically. The browser remembers the current
   tab during refresh. It retains only the tab name in session storage.

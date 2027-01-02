@@ -1,44 +1,34 @@
-# EwP Waveform · f87a92a
+# EwP Waveform · 4b473c4
 
-## PL · Krótka lista do sprawdzenia
+## PL · Próba na krótkich nagraniach
 
-Do testów wystarczą dwa krótkie WAV-y z jednego folderu. Wybierz Refined Ribbon
-i nowy folder wyników. Nie trzeba renderować całego odcinka.
+1. **G26.** Ustaw „Refined Ribbon · skalowany”, kolor, ruch w ciszy,
+   MP4 i rezerwę. Zapisz profil, zmień ustawienia i nadpisz go. Wybierz inny
+   profil i wróć do pierwszego. Sprawdź wszystkie pięć ustawień.
+2. **G25.** Dodaj pierwszy WAV do tabeli. Drugi WAV pozostaw w szkicu.
+   Zapisz plan. Wybierz „Nowa kolejka”, dodaj inny plik i zapisz drugi plan.
+   Sprawdź przełączanie planów, kolejność i ustawienia po restarcie.
+3. **R11–R13.** Ustaw na obu ścieżkach jednego odcinka wstążkę skalowaną,
+   różne kolory i MP4. Sprawdź podobieństwo wysokości przy zwykłej mowie
+   oraz kształt i marginesy głośnych szczytów. W nowym folderze porównaj
+   ten sam fragment z „Ribbon Centered · środek”. Sprawdź aktywność brzegów.
+4. **G24.** Kliknij „Pokaż w folderze” przy drugim wyniku. Przycisk pozostaje
+   w miejscu, krótki status pojawia się nad nim i znika po otwarciu.
+5. **G25.** Usuń jeden testowy wpis historii, także po błędzie, jeśli masz taki
+   przykład. Sprawdź pliki w folderze, pozostałą historię, plany i profile.
+   Pełne czyszczenie testuj tylko na zbędnej historii.
 
-1. **G17.** Upuść oba pliki na pustą kolejkę. Przy pierwszym użyciu wskaż
-   folder źródłowy, jeśli program o to poprosi. Sprawdź widoczne ścieżki.
-   Przeglądarka nie powinna włączać odtwarzacza.
-2. **G18.** Włącz MP4. Podpis powinien zmienić się na „MOV + JSON + MP4”.
-   Sprawdź, czy po F5 zostają karta przygotowania, kolory i zaznaczenie MP4.
-3. **G19.** Dodaj do kolejki i uruchom. Sprawdź zębatkę EwP, postęp i rozmiary
-   w GB. Kliknij „Pokaż w folderze”. Sprawdź, czy Eksplorator wychodzi na
-   pierwszy plan z zaznaczonym MOV.
-4. **G20.** W jednym folderze `output` powinno być sześć plików. Każdy numer
-   ma własny MOV, JSON i niemy MP4. Otwórz oba MP4, by sprawdzić kolory.
-5. **G21.** Dodaj jeden z tych WAV-ów do kolejnego przebiegu, tym razem bez MP4.
-   Sprawdź, czy w nowym folderze są tylko MOV i JSON. Pierwszą kolejkę znajdziesz
-   w „Poprzednich kolejkach”, również po restarcie i otwarciu nowego adresu.
-6. **R9/R10.** Obejrzyj dwa pięciosekundowe porównania. Na górze jest
-   dotychczasowy wzorzec, na dole jedna skala dla całego nagrania. Porównaj
-   kształt wierzchołków w połowie filmu i czytelność spokojniejszych fragmentów.
+## EN · Short recording test
 
-## EN · Short review list
-
-Use two short WAVs from one folder, Refined Ribbon and a fresh destination.
-There is no need to render an entire episode.
-
-1. **G17.** Drop both recordings on an empty queue. Select the source folder
-   if prompted. Check the displayed paths and absence of browser playback.
-2. **G18.** Enable MP4. Check for “MOV + JSON + MP4”. Refresh and check the
-   preparation tab, selected colors and MP4 setting.
-3. **G19.** Add to queue and start. Check the EwP gear, progress and decimal
-   GB. Use “Show in folder”. Check whether Explorer appears in front with
-   the correct MOV selected.
-4. **G20.** Check all six files in the same `output` folder. Each number
-   has a MOV, JSON and silent MP4. Check the colors in both viewing copies.
-5. **G21.** Queue one of those recordings again without MP4. Expect just
-   MOV and JSON in the new output folder. Verify the first batch in “Earlier
-   queues”, including after restarting the server and opening the fresh URL.
-6. **R9/R10.** Watch both five-second comparisons. The existing preset is
-   above, a single recording-wide scale below. Compare peak shapes halfway
-   through each clip and the visibility of quieter passages.
+1. **G26.** Choose Refined Ribbon · scaled, color, quiet motion, MP4 and reserve.
+   Save, edit and overwrite a profile. Switch profiles and check all five values.
+2. **G25.** Add one WAV to the queue and leave another in the draft. Save the
+   plan. Start a new queue and save a different plan. Switch after restart and
+   check both lists, order and settings.
+3. **R11–R13.** Use the scaled ribbon on both tracks from one episode with
+   separate colors and MP4. Compare ordinary speech, peaks and vertical margins.
+   In a fresh destination try Ribbon Centered on the same passage. Check edge motion.
+4. **G24.** Click Show in folder on the second result. The button should stay
+   in place. A brief status appears above it and clears on success.
+5. **G25.** Remove one test entry, including a failed run if available. Check the
+   files, other history, plans and profiles. Only clear disposable history.
