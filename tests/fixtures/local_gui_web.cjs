@@ -80,8 +80,8 @@ const context = {
       data = {paths:["D:\\New folder"]};
     }
     if (path === "/api/presets") data = {
-      presets: [other, baseline], baseline, native_picker: true,
-      colors: {[baseline]: "#C7E6EC", [other]: "#111122"}
+      presets: [other, baseline, "ribbon-aurora"], baseline, native_picker: true,
+      colors: {[baseline]: "#C7E6EC", [other]: "#111122", "ribbon-aurora": "#00AEEF"}
     };
     if (path === "/api/pick-audio") {
       assert.equal(options.method, "POST");
@@ -179,6 +179,29 @@ async function main() {
     const sent = JSON.parse(requests.find(r => r.path === "/api/start").options.body);
     assert.deepEqual(sent.jobs.map(j => j.audio), paths);
     assert.equal(sent.output_root, previous);
+  } else if (scenario === "aurora") {
+    const paths = ["/local/blue.wav", "/local/gold.wav"];
+    picked = paths;
+    await $("add-files").fire("click");
+    const colors = ["#00AEEF", "#F2C55B"];
+    for (const [index, color] of colors.entries()) {
+      const row = $("rows").children[index];
+      const style = row.querySelector("select");
+      const option = style.querySelectorAll("option").find(o => o.textContent === "Ribbon Aurora");
+      assert.equal(option.value, "ribbon-aurora");
+      style.value = option.value;
+      await style.fire("change");
+      const field = row.querySelector("input");
+      field.value = color;
+      await field.fire("input");
+    }
+    $("output-root").value = "/out";
+    await $("enqueue").fire("click");
+    await $("render-form").fire("submit");
+    const sent = JSON.parse(requests.find(r => r.path === "/api/start").options.body);
+    assert.deepEqual(sent.jobs, paths.map((audio, index) => (
+      {audio, preset: "ribbon-aurora", color: colors[index]}
+    )));
   } else if (scenario === "backlog") {
     picked = Array.from({length: 52}, (_, i) => "/local/źródło " + i + ".wav");
     const paths = [...picked, pickedAudio];
