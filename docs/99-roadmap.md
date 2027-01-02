@@ -9,6 +9,15 @@ scope and acceptance checks. Update the same IDs after testing. Keep local
 paths, credentials, private media and logs out of the repository. This section
 supersedes older status and next-task suggestions below.
 
+### Owner review of R16 and next work
+
+- [x] R17. The owner accepted both moving ribbon comparisons, scaled and
+  centered. Retain the original baseline and the two approved variants.
+- [ ] G30. After G29, test the combined candidate, obtain independent review
+  and integrate the reviewed changes into main.
+- [ ] R18. Next visual direction after integration is a modern, slightly
+  futuristic ribbon. Review a new variant alongside the approved styles.
+
 ### Owner review of 2fc209d and automatic checks
 
 - [x] G28. The embedded test browser could not open JavaScript name prompts.
@@ -24,6 +33,8 @@ supersedes older status and next-task suggestions below.
   servers before offering concurrent launch. With two disposable plans and the
   same root, each server accepted revision zero and the later write replaced
   the first plan on disk. Keep separate roots for independent tests.
+  Refuse a second owner before state recovery or writing. Test overlapping
+  launches, normal and abnormal shutdown, restart and separate data roots.
 - [x] QA10. Checked G24–G26 in an isolated browser workspace. Loaded two
   plans, saved a third, switched and edited profiles, restored work after
   refresh and cleared test history without changing either MOV. The second
@@ -84,8 +95,7 @@ supersedes older status and next-task suggestions below.
 - [ ] R14. Assess full-style motion and margins, especially centered edges,
   extreme transients and quiet sections. Check whether a shared episode
   adjustment is needed for tracks that miss the target due to peak headroom.
-  R16 delivered full-length masters. Motion approval and independent review
-  remain open.
+  R16 delivered full-length masters. R17 records motion approval.
 - [x] RES1. Prepare private Markdown and PDF instructions outside Git covering
   audio selection, template and transparent MOV placement in Resolve Studio,
   scale, alpha, synchronization, export and verification. Inspect available
