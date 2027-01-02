@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Protect a saved queue, plans, profiles and history from a second local GUI
+  process, including during shutdown. Independent data folders still work.
+
 - Name profiles and queue plans in the app even when the browser blocks
   JavaScript prompts. Give the profile selector a full row.
 

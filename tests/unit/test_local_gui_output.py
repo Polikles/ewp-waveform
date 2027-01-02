@@ -37,6 +37,7 @@ def test_suggestion_is_fresh_uncreated_unicode_child(tmp_path: Path) -> None:
         assert path.parent == root / "output" and not path.exists()
     assert list((root / "output").iterdir()) == []
     assert controller.snapshot()["output_root"] == ""
+    controller.close_admission()
 
 
 def test_suggestion_retries_conservative_case_collision(
@@ -50,6 +51,7 @@ def test_suggestion_retries_conservative_case_collision(
     controller = LocalGUIController(data_root=root)
     assert Path(controller.output_suggestion()["output_root"]).name.endswith("b" * 12)
     assert list(existing.iterdir()) == []
+    controller.close_admission()
 
 
 def test_checkout_no_default_and_no_implicit_creation(tmp_path: Path) -> None:
@@ -71,6 +73,7 @@ def test_default_failure_does_not_fall_back(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="no fallback"):
         controller.output_suggestion()
     assert not (root / "output").exists()
+    controller.close_admission()
 
 
 def test_default_then_custom_exact_root_real_queue(tmp_path: Path) -> None:
@@ -93,6 +96,7 @@ def test_default_then_custom_exact_root_real_queue(tmp_path: Path) -> None:
     assert controller.output_suggestion()["output_root"] != default
     with pytest.raises(FileExistsError):
         controller.start(selected)
+    controller.close_admission()
 
 
 @pytest.mark.parametrize("part", ["../escape", "a/../escape", "./fresh", "a//fresh"])
@@ -173,3 +177,4 @@ def test_raced_queue_root_is_never_reused_or_relocated(
     assert list(destination.iterdir()) == [destination / "unmanaged"]
     assert (destination / "unmanaged").read_bytes() == b"sentinel"
     assert list((root / "output").iterdir()) == [destination]
+    controller.close_admission()

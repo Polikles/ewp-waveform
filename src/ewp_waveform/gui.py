@@ -318,17 +318,22 @@ def main(argv: list[str] | None = None) -> int:
                 python=args.python, ffmpeg=args.ffmpeg, ffprobe=args.ffprobe,
             )
         )
-        server = create_server(controller, port=args.port)
+        try:
+            server = create_server(controller, port=args.port)
+        except BaseException:
+            controller.close_admission()
+            raise
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
-    url = f"http://127.0.0.1:{server.server_port}/#{server.token}"
-    print(f"Local waveform UI: {url}", flush=True)
-    print(
-        "Keep this server running until all jobs finish. Closing the browser does not cancel jobs."
-    )
-    if not args.no_browser:
-        webbrowser.open(url)
     try:
+        url = f"http://127.0.0.1:{server.server_port}/#{server.token}"
+        print(f"Local waveform UI: {url}", flush=True)
+        print(
+            "Keep this server running until all jobs finish. "
+            "Closing the browser does not cancel jobs."
+        )
+        if not args.no_browser:
+            webbrowser.open(url)
         server.serve_forever()
     except KeyboardInterrupt:
         print("Waiting for the active queue, if any; no cancellation is performed.", flush=True)

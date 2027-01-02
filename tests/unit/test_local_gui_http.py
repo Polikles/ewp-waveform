@@ -78,7 +78,9 @@ def test_independent_servers_reject_cross_tokens_and_keep_distinct_plans(tmp_pat
             for thread in threads:
                 thread.join(5)
     for root in roots:
-        saved = LocalGUIController(data_root=root).workspace()
+        restored = LocalGUIController(data_root=root)
+        saved = restored.workspace()
+        restored.close_admission()
         assert saved["revision"] == 1
         assert list(saved["editor"]["plans"]) == [root.name]
 

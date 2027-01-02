@@ -29,12 +29,13 @@ supersedes older status and next-task suggestions below.
 - [x] G27. Two Windows processes rejected each other's API tokens on reads
   and writes and refused a port collision. Separate data roots retained
   independent plans, results and profiles. Restart invalidated both old tokens.
-- [ ] G29. Guard a persistent data root against two simultaneous development
-  servers before offering concurrent launch. With two disposable plans and the
-  same root, each server accepted revision zero and the later write replaced
-  the first plan on disk. Keep separate roots for independent tests.
-  Refuse a second owner before state recovery or writing. Test overlapping
-  launches, normal and abnormal shutdown, restart and separate data roots.
+- [x] G29. Previously two processes could accept revision zero on the same
+  root and overwrite the first plan. A persistent controller now takes an OS
+  lock before recovery and holds it through the final save. Real concurrent
+  Windows launches admitted one owner, rejected the other on a different
+  port and recovered the original plan after abrupt exit. Unit checks cover
+  shutdown during work, bad checkpoint recovery and lock-file preservation.
+  Separate data roots continue to allow independent queues.
 - [x] QA10. Checked G24–G26 in an isolated browser workspace. Loaded two
   plans, saved a third, switched and edited profiles, restored work after
   refresh and cleared test history without changing either MOV. The second

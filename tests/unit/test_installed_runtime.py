@@ -151,6 +151,7 @@ def test_gui_trusted_cli_passes_exact_python_and_tool_paths(
         raise OSError("stop before socket bind; validation fixture")
 
     monkeypatch.setattr(gui, "create_server", create)
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
     with pytest.raises(SystemExit) as caught:
         gui.main([
             "--no-browser", "--python", str(tools[0]), "--ffmpeg", str(tools[1]),
@@ -158,6 +159,7 @@ def test_gui_trusted_cli_passes_exact_python_and_tool_paths(
         ])
     assert caught.value.code == 2
     assert len(captured) == 1
+    LocalGUIController(state_dir=tmp_path / ".ewp-waveform/state").close_admission()
     assert captured[0].python == tools[0]
     assert captured[0].ffmpeg == tools[1] and captured[0].ffprobe == tools[2]
     assert "--reserve-gib" not in captured[0].argv()

@@ -5,15 +5,87 @@ from __future__ import annotations
 import json
 import wave
 from pathlib import Path
+from threading import Event
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
 from ewp_waveform.application.frame_progress import read_percent, write_frames
 from ewp_waveform.application.gui_publication import deliver_job
+from ewp_waveform.application.gui_workspace import Workspace
 from ewp_waveform.application.local_gui import BusyError, LocalGUIController, match_drop
 from ewp_waveform.application.portable_experiments_state import identity
 from tests.unit.test_local_gui_output import data_root
+
+
+def test_exclude_before_recovery_and_release_on_load_error(tmp_path: Path) -> None:
+    root = data_root(tmp_path)
+    state = root / "state"
+    state.mkdir()
+    first = LocalGUIController(data_root=root)
+    checkpoint = state / "Waveform queue.json"
+    checkpoint.write_bytes(b"malformed")
+    with pytest.raises(ValueError, match="already open"):
+        LocalGUIController(state_dir=state)
+    first.close_admission()
+    with pytest.raises(ValueError, match="Invalid saved queue"):
+        LocalGUIController(data_root=root)
+    assert checkpoint.read_bytes() == b"malformed"
+    Workspace(revision=7).write(checkpoint)
+    second = LocalGUIController(state_dir=state)
+    assert second.workspace()["revision"] == 7
+    first.close_admission()
+    with pytest.raises(ValueError, match="already open"):
+        LocalGUIController(data_root=root)
+    with pytest.raises(BusyError):
+        first.save_editor({"revision": 0, "editor": {}})
+    second.close_admission()
+
+
+def test_shutdown_keeps_ownership_until_final_write(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = data_root(tmp_path)
+    entered, finish = Event(), Event()
+
+    def render(*args: Any, **kwargs: Any) -> None:
+        entered.set()
+        assert finish.wait(10)
+        raise ValueError("controlled failure")
+
+    monkeypatch.setattr("ewp_waveform.application.production_render._render_one", render)
+    controller = LocalGUIController(data_root=root)
+    try:
+        controller.start({"audio": [str(tmp_path / "input.wav")],
+                          "output_root": str(tmp_path / "batch")})
+        assert entered.wait(10)
+        controller.close_admission()
+        with pytest.raises(ValueError, match="already open"):
+            LocalGUIController(data_root=root)
+    finally:
+        finish.set()
+        controller.wait(10)
+    recovered = LocalGUIController(data_root=root)
+    assert recovered.snapshot()["jobs"][0]["state"] == "FAILED"
+    recovered.close_admission()
+
+
+def test_lock_path_is_never_truncated_or_followed(tmp_path: Path) -> None:
+    state = tmp_path / "state"
+    state.mkdir()
+    lock = state / "Waveform queue.lock"
+    lock.write_bytes(b"unrelated file")
+    with pytest.raises(ValueError, match="lock"):
+        LocalGUIController(state_dir=state)
+    assert lock.read_bytes() == b"unrelated file"
+    lock.unlink()
+    other = tmp_path / "other"
+    other.touch()
+    lock.hardlink_to(other)
+    with pytest.raises(ValueError, match="lock"):
+        LocalGUIController(state_dir=state)
+    assert other.read_bytes() == b""
 
 
 @pytest.mark.parametrize("suffix", [".mov", ".mp4", "_results.json"])
@@ -59,6 +131,7 @@ def test_plans_profiles_and_clear_only_state(tmp_path: Path) -> None:
     sentinel = tmp_path / "two" / "keep.mov"
     sentinel.parent.mkdir(exist_ok=True)
     sentinel.write_bytes(b"keep")
+    gui.close_admission()
     gui = LocalGUIController(data_root=root)
     assert gui.workspace()["editor"] == saved["editor"]
     with pytest.raises(BusyError):
@@ -69,10 +142,12 @@ def test_plans_profiles_and_clear_only_state(tmp_path: Path) -> None:
     assert gui.snapshot()["output_root"] == str(tmp_path / "one")
     assert not gui.history()
     gui.clear_results({"revision": 4, "index": None})
+    gui.close_admission()
     gui = LocalGUIController(data_root=root)
     assert not gui.snapshot()["jobs"] and not gui.history()
     assert gui.workspace() == {**saved, "revision": 5}
     assert sentinel.read_bytes() == b"keep"
+    gui.close_admission()
 
 
 def test_recover_editor_and_terminal_results(tmp_path: Path) -> None:
@@ -90,6 +165,7 @@ def test_recover_editor_and_terminal_results(tmp_path: Path) -> None:
     assert saved["revision"] == 1
     with pytest.raises(BusyError):
         controller.save_editor({"revision": 0, "editor": editor})
+    controller.close_admission()
     again = LocalGUIController(data_root=root)
     assert again.workspace() == saved
     assert not Path(output).exists()
@@ -97,6 +173,7 @@ def test_recover_editor_and_terminal_results(tmp_path: Path) -> None:
         again.start({"jobs": [first], "revision": 0, "output_root": output})
     again.start({"jobs": [first], "revision": 1, "output_root": output})
     again.wait(10)
+    again.close_admission()
     final = LocalGUIController(data_root=root)
     assert final.snapshot() == again.snapshot()
     assert final.snapshot()["jobs"][0]["state"] == "FAILED"
@@ -104,6 +181,7 @@ def test_recover_editor_and_terminal_results(tmp_path: Path) -> None:
     assert restored["queued"] == [] and restored["draft"] == [second]
     assert restored["lang"] == "en" and restored["profiles"] == editor["profiles"]
     assert restored["output"] == ""
+    final.close_admission()
 
 
 def test_previous_queue_survives_another_batch_and_restart(tmp_path: Path) -> None:
@@ -113,6 +191,7 @@ def test_previous_queue_survives_another_batch_and_restart(tmp_path: Path) -> No
         controller.start({"audio": [str(tmp_path / "missing.wav")],
                           "output_root": str(tmp_path / label)})
         controller.wait(10)
+    controller.close_admission()
     restored = LocalGUIController(data_root=root)
     assert restored.snapshot()["output_root"] == str(tmp_path / "second")
     previous, = restored.history()
@@ -122,6 +201,7 @@ def test_previous_queue_survives_another_batch_and_restart(tmp_path: Path) -> No
     assert restored.history() == [previous]
     with pytest.raises(ValueError):
         restored.published_mov(0, previous["output_root"])
+    restored.close_admission()
 
 
 def test_interrupted_jobs_never_restart(tmp_path: Path) -> None:
@@ -131,12 +211,15 @@ def test_interrupted_jobs_never_restart(tmp_path: Path) -> None:
     controller.start({"audio": [str(tmp_path / f"{n}.wav") for n in range(2)],
                       "output_root": output})
     controller.wait(10)
+    controller.close_admission()
     checkpoint = root / "state" / "Waveform queue.json"
     state = json.loads(checkpoint.read_text("utf-8"))
     state["jobs"][0]["state"] = "RUNNING"
     state["jobs"][1]["state"] = "QUEUED"
     checkpoint.write_text(json.dumps(state), encoding="utf-8")
-    restarted = LocalGUIController(data_root=root).snapshot()
+    recovered = LocalGUIController(data_root=root)
+    restarted = recovered.snapshot()
+    recovered.close_admission()
     assert not restarted["busy"] and "interrupt" in restarted["error"].lower()
     assert [job["state"] for job in restarted["jobs"]] == ["INTERRUPTED", "NOT_ATTEMPTED"]
     checkpoint.write_bytes(b"broken")

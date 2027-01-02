@@ -163,13 +163,8 @@ def test_gui_http_real_ordered_presets_and_input_failure(
             "FAILED" if index == bad_index else "SUCCEEDED" for index in range(len(ordered))
         ], state
         controller.wait(5)
-        restored = LocalGUIController(data_root=data)
-        assert restored.snapshot() == state
-        for index, row in enumerate(state["jobs"]):
-            if row["state"] == "SUCCEEDED":
-                assert restored.published_mov(index, str(root)) == Path(row["mov"])
-                with pytest.raises(ValueError):
-                    restored.published_mov(index, str(tmp_path))
+        with pytest.raises(ValueError, match="already open"):
+            LocalGUIController(data_root=data)
         if bad_index != 0:
             assert first_held == frozen_tree(root / "tracks/01/output", root / "logs/01")
             assert visible == {path: identity(path) for path in visible}
@@ -274,9 +269,6 @@ def test_gui_http_real_ordered_presets_and_input_failure(
             earlier, = history
             assert isinstance(earlier, dict)
             assert earlier["jobs"] == state["jobs"]
-            restart = LocalGUIController(data_root=data)
-            assert restart.history() == [earlier]
-            assert restart.published_mov(0, str(root)) == Path(state["jobs"][0]["mov"])
             assert frozen_tree(root) == held
         (tmp_path / "gui-summary.json").write_text(json.dumps({
             "status": "PASSED", "state": state, "publications": publications,
@@ -289,3 +281,18 @@ def test_gui_http_real_ordered_presets_and_input_failure(
         server.shutdown()
         server.server_close()
         serving.join(5)
+    restored = LocalGUIController(data_root=data)
+    try:
+        assert restored.snapshot() == controller.snapshot()
+        if colored:
+            assert restored.history() == [earlier]
+        else:
+            assert restored.snapshot() == state
+        for index, row in enumerate(state["jobs"]):
+            if row["state"] == "SUCCEEDED":
+                assert restored.published_mov(index, str(root)) == Path(row["mov"])
+                with pytest.raises(ValueError):
+                    restored.published_mov(index, str(tmp_path))
+        assert frozen_tree(root) == held
+    finally:
+        restored.close_admission()

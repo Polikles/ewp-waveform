@@ -27,16 +27,26 @@ does not isolate a compromised Windows account. I recommend automatic opening.
 Dwie karty jednego serwera korzystają z tej samej kolejki. Po ponownym
 uruchomieniu serwera użyj nowego adresu z tokenem. Do równoległych testów
 z kodu źródłowego każdemu procesowi przypisz inny port, osobny katalog
-danych i osobne miejsce na wyniki. Dwa serwery ze wspólnym katalogiem
-danych mogą nadpisać sobie plany i historię. Oba obciążają ten sam procesor
-i mogą zająć miejsce na tym samym dysku.
+danych i osobne miejsce na wyniki. Jeśli kolejka jest już otwarta, drugi
+serwer kończy pracę przed odczytem jej stanu, również na innym porcie.
+Wróć do adresu pierwszego serwera lub poczekaj na jego zamknięcie.
+Zamknięcie karty pozostawia serwer uruchomiony. Po awarii system zwalnia
+blokadę samoczynnie. Pozostaw pusty plik `state/Waveform queue.lock` na dysku.
 
 Two tabs of one server share the queue. Open the fresh URL after a restart.
 For independent checkout tests give each process a different port, its own
-data root and a separate output destination. Two servers sharing one data
-root can overwrite each other's plans and history. They share CPU capacity
-and may consume free space on the same volume. Installed launch protections
-still apply.
+data root and a separate output destination. A second launch against the
+same queue exits before reading its state, even on a different port.
+Return to the first URL or wait for that server to exit. Closing the tab
+leaves the server running. The OS releases ownership after a crash. Leave
+the empty `state/Waveform queue.lock` file in place. Installed launch
+protections still apply.
+
+Use the updated program for all instances. Stop any older version before
+switching. This protection coordinates cooperating processes on the same
+local OS and filesystem. It does not cover simultaneous access from Windows
+and WSL to a shared mount, network shares or programs that ignore the lock.
+Independent queues share CPU and free space.
 
 ### Plany, profile i historia · Plans, profiles and history
 
@@ -185,7 +195,11 @@ the CLI and unversioned API layouts stay unchanged.
   in the selected data root (standalone default under `~/.ewp-waveform`).
   This private file contains local paths and diagnostics. Keep it out of Git.
   Recovery writes use a same-directory replacement. Malformed files are
-  preserved. Use one server for a given data directory. Stale tab revisions
+  preserved. Each persistent application controller acquires a non-blocking
+  OS lock before recovery and holds it across JSON replacements. An unavailable
+  lock prevents startup. Embedders must call `close_admission()` and `wait()`
+  on shutdown. Active work retains ownership through the final save. In-memory
+  controllers have no shared checkpoint. Stale tab revisions
   are rejected. No media or authentication token is serialized.
   Authenticated `GET /api/history` reads previous batches on demand.
   `POST /api/clear-results` takes a revision and an index. Zero removes the

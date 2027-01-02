@@ -20,7 +20,14 @@ from uuid import uuid4
 from ewp_waveform.application import production_render as production
 from ewp_waveform.application.frame_progress import read_percent
 from ewp_waveform.application.gui_storage import StoragePlan, plan_batch
-from ewp_waveform.application.gui_workspace import Editor, GUIJob, PastBatch, Selection, Workspace
+from ewp_waveform.application.gui_workspace import (
+    Editor,
+    GUIJob,
+    PastBatch,
+    Selection,
+    Workspace,
+    acquire_queue_lock,
+)
 from ewp_waveform.application.portable_experiments_state import outside_git
 from ewp_waveform.config.filenames import (
     collision_key,
@@ -161,13 +168,18 @@ class LocalGUIController:
             outside_git([parent])
             self._default_output_parent = parent
             state_dir = data_root / "state"
+        self._styles = {name: load_preset(str(path)) for name, path in self._presets.items()}
+        self._colors = {name: preset.waveform.color for name, preset in self._styles.items()}
         self._checkpoint = state_dir / "Waveform queue.json" if state_dir else None
-        self._saved = Workspace.load(self._checkpoint)
+        self._ownership = acquire_queue_lock(self._checkpoint) if self._checkpoint else None
+        try:
+            self._saved = Workspace.load(self._checkpoint)
+        except BaseException:
+            self.close_admission()
+            raise
         self._jobs = self._saved.jobs
         self._error = self._saved.error
         self._output_root = self._saved.output_root
-        self._styles = {name: load_preset(str(path)) for name, path in self._presets.items()}
-        self._colors = {name: preset.waveform.color for name, preset in self._styles.items()}
         self._plan: StoragePlan | None = None
 
     def _plan_editor(self) -> StoragePlan:
@@ -468,9 +480,12 @@ class LocalGUIController:
             worker.join()
 
     def close_admission(self) -> None:
-        """Refuse new work without interrupting an already admitted queue."""
+        """Permanently stop writes, retaining ownership until active work drains."""
         with self._lock:
             self._closing = True
+            if not self._busy and self._ownership is not None:
+                self._ownership.close()
+                self._ownership = None
 
     def _failure_details(self, event: production.JobEvent, evidence: Path) -> tuple[str, str]:
         """Present a short remedy, not child stderr or a traceback, in snapshots."""
@@ -621,7 +636,12 @@ class LocalGUIController:
                 except (OSError, ValueError, RuntimeError) as exc:
                     self._fenced = True
                     self._error = f"Could not save final queue state. Check storage: {exc}"
-                self._finished.set()
+                finally:
+                    try:
+                        if self._closing:
+                            self.close_admission()
+                    finally:
+                        self._finished.set()
 
 
 # Short alias for embedders; the descriptive name is preferred in documentation.
