@@ -777,22 +777,34 @@ def iter_field_frames(
     fields = _field_rows(
         hooks, sequence, mapping, count, draw_w, spatial_sigma, filt, alpha, peak, soft_clip,
     )
-    for _ in range(count):
+    aurora = None
+    start = 0.0
+    if preset.signal.get("ribbon_surface") == "aurora":
+        from ewp_waveform.visual.aurora import Aurora
+
+        if not isinstance(mapping, ReferenceRibbonMapping):
+            raise ValueError("Aurora requires the reference mapping")
+        aurora = Aurora(preset, glow)
+        start = mapping.audio_start_seconds
+    for index in range(count):
         t0 = hooks.time.perf_counter()
         blended = next(fields)
         t1 = hooks.time.perf_counter()
-        frame = hooks.raster_field_columns(
-            _ribbon_baseline(blended, preset, glow),
-            plan=resolved,
-            width=draw_w,
-            height=draw_h,
-            color=preset.waveform.color,
-            amplitude=preset.waveform.amplitude,
-            center_line=center,
-            content_height=preset.canvas.height,
-            glow_sigma=glow,
-            bar_style=bar_style,
-        )
+        if aurora is not None:
+            frame = aurora.frame(blended[pad:pad + preset.canvas.width], start + index / fps)
+        else:
+            frame = hooks.raster_field_columns(
+                _ribbon_baseline(blended, preset, glow),
+                plan=resolved,
+                width=draw_w,
+                height=draw_h,
+                color=preset.waveform.color,
+                amplitude=preset.waveform.amplitude,
+                center_line=center,
+                content_height=preset.canvas.height,
+                glow_sigma=glow,
+                bar_style=bar_style,
+            )
         t2 = hooks.time.perf_counter()
         if phases is not None:
             phases.add("visual_field", t1 - t0)
@@ -1031,6 +1043,7 @@ def run_fixed_pipeline(
     clock: PhaseTimes,
 ) -> None:
     assert appearance is not None
+    aurora = appearance.aurora_finish is not None
     ribbon_finish_lut = performance.processing.get("ribbon_finish_lut", False)
     if type(ribbon_finish_lut) is not bool:
         raise ValueError("processing.ribbon_finish_lut must be an explicit boolean")
@@ -1231,7 +1244,9 @@ def run_fixed_pipeline(
                         mapping=mapping,
                     )
             requested_workers = hooks._job_workers(performance)
-            use_pool = requested_workers > 1 and expected_frames >= hooks._FIELD_POOL_MIN_FRAMES
+            # Aurora shades complete frames with a time-dependent per-pixel palette.
+            use_pool = (not aurora and requested_workers > 1
+                        and expected_frames >= hooks._FIELD_POOL_MIN_FRAMES)
             if use_pool:
                 pad = hooks.glow_overscan(glow)
                 draw_w = preset.canvas.width + 2 * pad
@@ -1404,7 +1419,7 @@ def run_fixed_pipeline(
     mov_work: Path | None = work / "spectrum.mov" if producing_mov else None
     encode_label = "temporal" if geometry != "spectrum" else "spectrum"
     if field_plan is not None:
-        overscan = hooks.glow_overscan(glow)
+        overscan = 0 if aurora else hooks.glow_overscan(glow)
         clock.extras["render_path"] = field_plan.path
         clock.extras["bytes_per_frame"] = field_plan.bytes_per_frame(
             preset.canvas.width, preset.canvas.height, overscan
@@ -1451,11 +1466,11 @@ def run_fixed_pipeline(
             width=preset.canvas.width,
             height=preset.canvas.height,
             fps=job.fps,
-            glow=glow,
+            glow=0.0 if aurora else glow,
             png_dir=png_work,
             prores_path=mov_work,
             ffmpeg_threads=threads,
-            overscan=hooks.glow_overscan(glow),
+            overscan=0 if aurora else hooks.glow_overscan(glow),
             supersample=encode_ss,
             phases=clock,
             pix_fmt=field_plan.pix_fmt if field_plan is not None else "rgba",
@@ -1508,6 +1523,6 @@ def run_fixed_pipeline(
                 "render_aa_mode": (field_plan.aa_mode if field_plan is not None else "physical_ss"),
             }
         )
-    if appearance.ribbon_finish is not None:
+    if appearance.ribbon_finish is not None or aurora:
         analysis["ribbon_appearance"] = appearance.identity()
     normalization.update({"mode": norm_mode, "soft_clip": soft, "peak": peak})

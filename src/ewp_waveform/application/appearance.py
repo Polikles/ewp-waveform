@@ -58,6 +58,7 @@ class FixedAxisAppearance:
     ribbon_finish: tuple[float, bool, float, float, float] | None = None
     foreground: tuple[str, str, str] | None = None
     reference_centered: bool | None = None
+    aurora_finish: tuple[float, bool, float, float, float] | None = None
 
     def identity(self) -> dict[str, Any]:
         """Only branch-effective values; representation path is execution metadata."""
@@ -76,8 +77,11 @@ class FixedAxisAppearance:
             recipe.update(zip(MOTION_DEFAULTS, self.motion, strict=True))
         if self.reference_centered is not None:
             recipe.update(reference_revision=1, center_weighted=self.reference_centered)
-        if self.ribbon_finish is not None:
-            reflection, enabled, thickness, extent, opacity = self.ribbon_finish
+        if self.aurora_finish is not None:
+            recipe.update(ribbon_surface="aurora", aurora_revision=1)
+        finish = self.aurora_finish or self.ribbon_finish
+        if finish is not None:
+            reflection, enabled, thickness, extent, opacity = finish
             recipe.update(
                 ribbon_appearance_revision=1,
                 reflection_opacity=reflection,
@@ -249,6 +253,11 @@ def resolve_fixed_axis_appearance(
     ribbon_ss = (
         max(1, int(ribbon_supersample)) if ribbon_supersample is not None else RIBBON_SUPERSAMPLE
     )
+    aurora = preset.signal.get("ribbon_surface") == "aurora"
+    if aurora:
+        if ribbon_supersample not in (None, 1) or render_aa == "coverage_taps":
+            raise ValueError("Aurora requires native-resolution RGBA shading")
+        ribbon_ss = 1
     if geometry != "spectrum":
         return FixedAxisAppearance(geometry=geometry, ribbon_ss=ribbon_ss)
     raw_smooth = preset.signal.get("smoothing", 0.0)
@@ -374,7 +383,8 @@ def resolve_fixed_axis_appearance(
             and preset.signal.get("normalization") == {"mode": "reference", "soft_clip": False}
             else None
         ),
-        ribbon_finish=ribbon_finish(preset),
+        ribbon_finish=None if aurora else ribbon_finish(preset),
+        aurora_finish=ribbon_finish(preset) if aurora else None,
         foreground=(
             preset.waveform.background_mode or "dark-background",
             preset.waveform.color_mode or "custom",

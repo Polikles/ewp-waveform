@@ -1,4 +1,8 @@
 {
+  "ribbon-aurora": {
+    "sha256": "2838eb24491c7252ceea3dc5c0e9031486f2e9cfc542e469bf970f3f7af6cb65",
+    "signature": "44d522eaa2d9f31400130717d4399f4585f391d3dc681f6c3f700e33b4e3ee67"
+  },
   "ribbon-centered": {
     "sha256": "ee85f5b39b1875899963fe9034eca5a44a6360078bdde1388b22981baec6f604",
     "signature": "b6bdd1e02136b6e621ff1905993084313b9da5f5cdfe2bf036b5e5f97e59e1a3"

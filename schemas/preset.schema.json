@@ -356,6 +356,23 @@
     {
       "if": {
         "required": ["signal"],
+        "properties": {"signal": {"required": ["ribbon_surface"]}}
+      },
+      "then": {
+        "properties": {
+          "signal": {
+            "required": ["center_weighted"],
+            "properties": {
+              "ribbon_surface": {"const": "aurora"},
+              "center_weighted": {"const": true}
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["signal"],
         "properties": {
           "signal": {
             "anyOf": [
@@ -550,6 +567,7 @@
                 "type": "boolean",
                 "description": "Concentrate reference ribbon activity around the center."
               },
+              "ribbon_surface": {"const": "aurora"},
               "fixed_axis_profile": {
                 "description": "Opt-in stationary center-out filled ribbon visual bundle, not a performance setting.",
                 "enum": [

@@ -56,6 +56,7 @@ PRESET = ROOT / "presets/iuris-ribbon-refined-production.toml"
 PERFORMANCE = ROOT / "performance/ribbon-lut.toml"
 GUI_RIBBONS = {str((ROOT / "presets" / f"ribbon-{kind}.toml").resolve())
                for kind in ("scaled", "centered")}
+GUI_MOTION_RIBBONS = GUI_RIBBONS | {str((ROOT / "presets/ribbon-aurora.toml").resolve())}
 CONFIG = ROOT / "examples/production/refined-ribbon.toml"
 PREPARATIONS = Path.home() / ".local/state/ewp-portable-experiments"
 GIB = 1024**3
@@ -451,7 +452,7 @@ def _render_one(args: argparse.Namespace, source: Path, media: Path, evidence: P
             command([str(path), "-version"], evidence / (name + "-version"), 30)
         requested_preset = getattr(args, "job_preset", None)
         idle = (getattr(args, "gui_idle_percent", 0)
-                if requested_preset is None or requested_preset in GUI_RIBBONS else 0)
+                if requested_preset is None or requested_preset in GUI_MOTION_RIBBONS else 0)
         color = getattr(args, "waveform_color", None)
         settings: dict[str, Any] | None = None
         if requested_preset is not None:

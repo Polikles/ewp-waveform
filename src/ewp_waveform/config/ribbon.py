@@ -155,6 +155,11 @@ def validate_refined_data(data: Any) -> Any:
         raise ValueError("signal.detail_level requires filled-ribbon-v2")
     normalization = signal.get("normalization")
     reference = isinstance(normalization, dict) and normalization.get("mode") == "reference"
+    if "ribbon_surface" in signal and (
+        signal["ribbon_surface"] != "aurora" or not reference
+        or signal.get("center_weighted") is not True
+    ):
+        raise ValueError("ribbon_surface requires aurora with centered reference normalization")
     if "center_weighted" in signal and (
         not reference or not isinstance(signal["center_weighted"], bool)
     ):
@@ -206,6 +211,7 @@ def validate_refined_data(data: Any) -> Any:
             "smoothing",
             "normalization",
             "center_weighted",
+            "ribbon_surface",
             "frequency",
             *MOTION_DEFAULTS,
         },

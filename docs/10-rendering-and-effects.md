@@ -435,3 +435,18 @@ Only inspection copies may be composited on dark/light backgrounds; do not bake
 those backgrounds into canonical assets. A decorative waveform has no imposed
 text-accessibility contrast threshold. Full-source assessment/NLE acceptance is
 separate from compact still checks and technical gates.
+
+## Ribbon Aurora
+
+`ribbon-aurora` selects `signal.ribbon_surface = "aurora"` with the centered
+reference mapping and linear, whole-recording gain. The surface shades the
+same overscanned field at native output size. Each frame uses absolute audio
+time to place seven interior contours, a luminous rim, a horizon and a fading
+reflection. The selected waveform color anchors the palette. Changing color
+preserves coverage. The background stays transparent.
+
+The CPU renderer supplies straight RGBA including the glow, in one ordered
+stream even when extra workers are available. The mono mask LUT and separate
+FFmpeg glow pass are incompatible with this surface. Use the GUI or the
+ordinary explicit-job CPU policy. The resolved visual recipe includes
+`ribbon_surface` and `aurora_revision`. Existing presets retain their recipes.

@@ -74,7 +74,7 @@ def inspect_capabilities(
         and field_geometry in MASK_GEOMETRIES
     )
     return RenderCapabilities(
-        per_pixel_color=False,
+        per_pixel_color=preset.signal.get("ribbon_surface") == "aurora",
         gradient=palette_gradient,
         independent_segment_color=bool(alternate_bars),
         particles=particles_on,

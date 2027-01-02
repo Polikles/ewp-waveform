@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Add Ribbon Aurora with independent per-file color, a luminous contour,
+  seven moving strands and a fading reflection on transparent ProRes 4444.
+
 - Protect a saved queue, plans, profiles and history from a second local GUI
   process, including during shutdown. Independent data folders still work.
 
