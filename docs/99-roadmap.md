@@ -9,6 +9,18 @@ scope and acceptance checks. Update the same IDs after testing. Keep local
 paths, credentials, private media and logs out of the repository. This section
 supersedes older status and next-task suggestions below.
 
+### Owner review of 2fc209d and automatic checks
+
+- [x] R15. The owner likes the scaled and centered still previews. Retain
+  both choices and the URL token. The moving-picture comparison is next.
+- [ ] G27. Check separate launches, cross-token rejection, fixed-port
+  collisions, independent roots and the limits of shared queue state.
+- [ ] QA10. Automate the functional review of G24–G26 locally, isolating
+  user data. Check plans, profiles, restart, history, reveal-button placement
+  and preservation. Reserve the owner's review for visible results.
+- [ ] R16. Render both mono recordings in both styles through the Windows
+  CPU queue. Audit deliveries and prepare synchronized visual comparisons.
+
 ### Owner review of a6254e5 and next steps
 
 - [x] G22. Keep current browser selection and path-only behavior. Defer native
