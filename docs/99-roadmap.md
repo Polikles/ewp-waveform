@@ -13,19 +13,26 @@ supersedes older status and next-task suggestions below.
 
 - [x] R17. The owner accepted both moving ribbon comparisons, scaled and
   centered. Retain the original baseline and the two approved variants.
-- [ ] G30. After G29, test the combined candidate, obtain independent review
-  and integrate the reviewed changes into main.
+- [x] G30. Integration gates for the G29 queue and accepted ribbon changes
+  passed. Independent review approved f368aec and the follow-up fbdff38.
+  Full WSL integration on f368aec passed 273 tests with 14 skipped. After
+  anchoring embedded relative paths, fbdff38 passed all eight affected GUI
+  integrations, Ruff, mypy and 3,095 unit/regression checks with 54 skips.
+  See QA11 for Windows coverage.
 - [x] G31. The independent reviewer noted that an embedded caller can pass a
   relative state directory and later change working directories. Pinned that
   path at construction. The new Windows regression test confirmed the saved
   plan remains in the locked folder. The private Windows launcher now checks
   the catalog in memory and leaves the persistent queue to the actual server.
-- [ ] QA11. The native run passed 177 checks and failed one installed-runtime
-  expectation using a literal POSIX string. Use a host-native executable path
-  while checking the same complete isolated command. Run the three symlink
-  fixtures in WSL because the Windows account cannot create symlinks.
+- [x] QA11. The first native run passed 177 checks and failed one installed
+  runtime expectation using a literal POSIX string. The corrected test checks
+  the same isolated command with a native path containing spaces. The Windows
+  rerun passed 179 checks. Three symlink fixtures excluded on Windows passed
+  in WSL. Native checks also confirmed case aliases and default vs explicit
+  data roots contend, and a junction was refused without touching its target.
 - [ ] R18. Next visual direction after integration is a modern, slightly
-  futuristic ribbon. Review a new variant alongside the approved styles.
+  futuristic ribbon. Compare a short, private motion study with an approved
+  style before deciding whether to implement a new production preset.
 
 ### Owner review of 2fc209d and automatic checks
 
@@ -41,7 +48,7 @@ supersedes older status and next-task suggestions below.
 - [x] G29. Previously two processes could accept revision zero on the same
   root and overwrite the first plan. A persistent controller now takes an OS
   lock before recovery and holds it through the final save. Real concurrent
-  Windows launches admitted one owner, rejected the other on a different
+  Windows launches admitted one owner, rejected the other before binding a
   port and recovered the original plan after abrupt exit. Unit checks cover
   shutdown during work, bad checkpoint recovery and lock-file preservation.
   Separate data roots continue to allow independent queues.
@@ -102,10 +109,10 @@ supersedes older status and next-task suggestions below.
   same 46% active P75 and distinct 90.8% and 98.9% maxima. The reference
   target is independent per track. An extreme transient can lower a track's
   typical height. There is no shared scan of sibling audio.
-- [ ] R14. Assess full-style motion and margins, especially centered edges,
-  extreme transients and quiet sections. Check whether a shared episode
-  adjustment is needed for tracks that miss the target due to peak headroom.
-  R16 delivered full-length masters. R17 records motion approval.
+- [x] R14. R16 verified motion, margins and peaks on both complete tracks.
+  R17 records owner approval. These two recordings reached the same speech
+  target without additional episode adjustment. Reassess on a new recording
+  if a strong transient prevents the speech target from being reached.
 - [x] RES1. Prepare private Markdown and PDF instructions outside Git covering
   audio selection, template and transparent MOV placement in Resolve Studio,
   scale, alpha, synchronization, export and verification. Inspect available

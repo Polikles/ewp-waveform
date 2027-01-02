@@ -32,6 +32,9 @@ serwer kończy pracę przed odczytem jej stanu, również na innym porcie.
 Wróć do adresu pierwszego serwera lub poczekaj na jego zamknięcie.
 Zamknięcie karty pozostawia serwer uruchomiony. Po awarii system zwalnia
 blokadę samoczynnie. Pozostaw pusty plik `state/Waveform queue.lock` na dysku.
+Przed aktualizacją zamknij wszystkie starsze wersje. Blokada wymaga, żeby
+oba procesy korzystały z nowej wersji na tym samym lokalnym systemie.
+Do równoczesnych testów Windows i WSL użyj oddzielnych katalogów danych.
 
 Two tabs of one server share the queue. Open the fresh URL after a restart.
 For independent checkout tests give each process a different port, its own
